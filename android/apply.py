@@ -3,6 +3,11 @@
 
     python3 android/apply.py <Telegram-Android checkout> [--build N]
 
+Icons: every build has both sets (owner's rule 03.12.2026, /root/defects-2026-12-02/THEMES-AS-CHOICE.md): the usual
+launcher aliases DefaultIcon (Cloud) and ViceIcon, the holiday ones DefaultIconXmas and ViceIconXmas; the person's
+theme picks one at run time (Settings → Theme has the New Year entries; uk.zjd.tgx.LauncherIcon switches the alias
+only when the app is in the background). CV_ICONS / the workflows' «icons» input no longer choose anything.
+
 Every change is a literal edit with a check: if upstream moved the anchor, the script stops with the file and the
 anchor instead of building something half-patched. New files come from android/overlay/ (copied over the checkout).
 Native code is not touched: the libraries come from the official APK of the same version (see the CI workflow),
@@ -72,6 +77,22 @@ def remove_block(text, head):
         i = p + 1
         n += 1
     return ''.join(out), n
+
+
+def overlays(up):
+    """overlay/ over the checkout. Both icon sets are always there (owner's rule 03.12.2026: the holiday is a theme the
+    person picks, the launcher icon follows it at run time, one build): tgx_ic_cloud*/tgx_ic_vice* and
+    tgx_ic_cloud_xmas*/tgx_ic_vice_xmas* (uk.zjd.tgx.LauncherIcon switches the launcher aliases)."""
+    ov = os.path.join(HERE, 'overlay')
+    if not os.path.isdir(ov):
+        die('no overlay')
+    for dp, _, files in os.walk(ov):
+        for f in files:
+            src = os.path.join(dp, f)
+            dst = os.path.join(up, os.path.relpath(src, ov))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+    return 'both'
 
 
 def main():
@@ -187,16 +208,45 @@ def main():
         </activity-alias>
 
 '''
+    # holiday aliases (the New Year themes): off in both APKs' manifests, uk.zjd.tgx.LauncherIcon turns one on
+    xmas_alias = ''.join('''        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.%sXmas"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/%s"
+            android:roundIcon="@mipmap/%s"
+            android:label="@string/%s"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+''' % a for a in (('DefaultIcon', 'tgx_ic_cloud_xmas', 'tgx_ic_cloud_xmas_round', 'AppName'),
+                     ('ViceIcon', 'tgx_ic_vice_xmas', 'tgx_ic_vice_xmas_round', 'AppNameVice')))
     mf.replace('        <activity-alias\n            android:enabled="false"\n            android:name="org.telegram.messenger.VintageIcon"',
-               vice_alias + '        <activity-alias\n            android:enabled="false"\n            android:name="org.telegram.messenger.VintageIcon"')
+               vice_alias + xmas_alias + '        <activity-alias\n            android:enabled="false"\n            android:name="org.telegram.messenger.VintageIcon"')
     # Telegram's alternative icons (its logo) are replaced by ours
     mf.sub(r'@mipmap/icon_\d_launcher(_round)?', '@mipmap/tgx_ic_cloud')
-    # Android 11+: our other apps are visible (shared sign-in, only the asking side)
-    mf.replace('    <queries>\n', '    <queries>\n        <intent>\n            <action android:name="uk.zjd.signin.APPROVE"/>\n        </intent>\n')
+    # Android 11+: our other apps are visible (shared sign-in, only the asking side) and our VPN app (uk.zjd.ourvpn:
+    # its provider says whether our tunnel already carries Telegram — then the bypass stays off, docs/OUR_VPN.md)
+    mf.replace('    <queries>\n', '    <queries>\n        <intent>\n            <action android:name="uk.zjd.signin.APPROVE"/>\n        </intent>\n'
+               '        <package android:name="uk.zjd.cloudvpn"/>\n')
     mf.save()
     sm = Src(up, 'TMessagesProj/config/release/AndroidManifest_standalone.xml')
     sm.sub(r'@mipmap/(ic|icon_\d)_launcher_sa', '@mipmap/tgx_ic_cloud')
     sm.save()
+
+    # ---- Telegram's launcher-icon fix at start enables DefaultIcon when none of ITS aliases is on — with a holiday alias
+    # on that would add a second icon: our LauncherIcon owns the launcher aliases
+    lic = Src(up, 'TMessagesProj/src/main/java/org/telegram/ui/LauncherIconController.java')
+    lic.replace('    public static void tryFixLauncherIconIfNeeded() {\n',
+                '    public static void tryFixLauncherIconIfNeeded() {\n        if (uk.zjd.tgx.LauncherIcon.owns()) {\n            return;\n        }\n')
+    lic.save()
 
     # ---- settings: bypass and apps (outside chats)
     sa = Src(up, 'TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java')
@@ -291,17 +341,13 @@ def main():
                '    protected void startAppCenterInternal(Activity context) {\n        uk.zjd.tgx.Updater.check(context, false);\n    }')
     ai.save()
 
-    # ---- overlay (our classes, assets, icons)
-    ov = os.path.join(HERE, 'overlay')
-    for dp, _, files in os.walk(ov):
-        for f in files:
-            src = os.path.join(dp, f)
-            dst = os.path.join(up, os.path.relpath(src, ov))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
+    # ---- overlay (our classes, assets, both icon sets)
+    overlays(up)
+    print('значки: оба набора, по теме')
     # ---- Telegram's logo out of the app (images of the same names and sizes)
     import subprocess
-    subprocess.run([sys.executable, os.path.join(HERE, 'logos.py'), up], check=True)
+    big = os.path.join(ROOT, 'brand', 'cloud-1024.png')
+    subprocess.run([sys.executable, os.path.join(HERE, 'logos.py'), up, big], check=True)
     print('applied')
 
 

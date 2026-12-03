@@ -10,7 +10,18 @@
   body { margin:0; padding:16px; background:var(--cvp-bg); color:var(--cvp-fg); font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif; }
   #apps, #ad { margin-bottom:16px; }
   p.note { opacity:.65; font-size:13px; }
+  /* праздник «Новый год и Рождество» (cv-xmas набора дизайна): сцена под страницей, плашки — праздничные цвета.
+     У тем Vice слой сцены (body::before) ставит vice.css набора, которого здесь нет, — ставим сами. */
+  html.cv-xmas { --cvp-bg:var(--cvx-surface); --cvp-surface:var(--cvx-surface-raised); --cvp-fg:var(--cvx-text); --cvp-edge:var(--cvx-border);
+    --cvp-accent:var(--cvx-accent); --cvp-on-accent:var(--cvx-on-accent); }
+  html.cv-xmas body { color:var(--cvx-text); padding-top:34px; }
+  html.cv-xmas.vice:not(.cvx-nobg) body::before { content:''; position:fixed; z-index:-1; pointer-events:none; }
+  html.cv-xmas body::before, .cvx-garland > i { top:0; left:0; right:0; bottom:0; }
+  html.cv-xmas p.note, html.cv-xmas #season { opacity:1; padding:10px 12px; border-radius:12px; background:var(--cvx-surface); color:var(--cvx-text); }
+  #season { margin-bottom:16px; }
 </style>
+<link rel="stylesheet" href="cv-xmas.css">
+<script src="cv-xmas.js"></script>
 </head>
 <body>
 <div id="apps"></div>
@@ -26,6 +37,10 @@
   html.lang = lang;
   theme.split(' ').forEach(function (c) { html.classList.add(c); });
   if (theme.indexOf('vice') === 0) html.classList.add('vice');
+  // праздник = новогодняя тема приложения (Настройки → Тема, правило владельца 03.12.2026): ?cv_season=xmas|none от
+  // приложения, своего выбора у страницы нет. Снег и гирлянда — только на этой странице: в чатах праздника нет.
+  CvSeason.init({ key: 'tgx_season' });
+  CvSeason.start({ garland: 'top', snow: true });
   var open = function (u) { location.href = u; };   // WebViewClient opens http(s) links in the browser
   CvApps.plate(document.getElementById('apps'), { line: line, platform: 'android', current: [q.get('current') || ''],
     inWebView: true, open: open, lang: lang });

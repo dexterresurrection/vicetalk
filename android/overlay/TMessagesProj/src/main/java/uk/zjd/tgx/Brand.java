@@ -65,6 +65,8 @@ public final class Brand {
             BuildVars.APP_HASH = hash;
         }
         defaultTheme(ctx);
+        // launcher icon by the person's theme (New Year themes → holiday icon), switched only in the background
+        LauncherIcon.install(ctx);
     }
 
     /** The theme of the line until the person chooses one; after switching the line the other line's theme applies. */

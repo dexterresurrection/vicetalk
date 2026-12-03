@@ -1,0 +1,84 @@
+name: talk-android
+# Cloud Talk / Vice Talk for Android on the program's own private CI (owner's rules 03.12.2026:
+# the program's real code by plain git push, no encrypted archives, no emulators on GitHub; signing on our server).
+# Telegram for Android (GPL-2.0) at the pinned commit + android/apply.py; Telegram's native libraries were built from the
+# same pinned sources by the native job of tgx-android.yml and are kept in native/lib (tools/ci-mirror.sh).
+# The APK is signed with upstream's public dummy key here; release signing and api_id happen on our side
+# (tools/release-android.sh), never in CI.
+on: workflow_dispatch
+env:
+  TG_REPO: https://github.com/TelegramMessenger/Telegram-Android.git
+  TG_COMMIT: 21f7d109da6ab3506c9e9577f98c6a38771ab335
+  TG_VERSION: 13.2.2
+  XRAY: v26.11.9
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: talk
+      - name: free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/powershell /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: upstream Telegram for Android
+        run: |
+          git init -q tg && cd tg
+          git remote add origin "$TG_REPO"
+          git fetch -q --depth 1 origin "$TG_COMMIT"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
+          for m in TMessagesProj/lib/jlatexmath TMessagesProj_Modules/media; do
+            git submodule update --init --depth 1 "$m" || git submodule update --init "$m"
+          done
+          grep -q "^APP_VERSION_NAME=$TG_VERSION$" gradle.properties
+      - name: native libraries (built earlier from the pinned sources, kept in native/lib of this repository)
+        run: |
+          mkdir -p tg/TMessagesProj_AppStandalone/src/main/jniLibs
+          cp -r talk/native/lib/* tg/TMessagesProj_AppStandalone/src/main/jniLibs/
+          find tg/TMessagesProj_AppStandalone/src/main/jniLibs -type f | sort | xargs ls -la
+      - name: xray core (bypass)
+        run: |
+          set -e
+          J=tg/TMessagesProj_AppStandalone/src/main/jniLibs
+          for pair in arm64-v8a:android-arm64-v8a x86_64:android-amd64 armeabi-v7a:linux-arm32-v7a x86:linux-32; do
+            abi=${pair%%:*}; rel=${pair#*:}
+            [ -d "$J/$abi" ] || continue
+            curl -sSfL --retry 3 -o x.zip "https://github.com/XTLS/Xray-core/releases/download/$XRAY/Xray-$rel.zip"
+            curl -sSfL --retry 3 -o x.dgst "https://github.com/XTLS/Xray-core/releases/download/$XRAY/Xray-$rel.zip.dgst"
+            want=$(grep -i '^SHA2-256' x.dgst | sed 's/.*= *//')
+            [ "$(sha256sum x.zip | cut -d' ' -f1)" = "$want" ] || { echo "sha256 mismatch $rel"; exit 1; }
+            unzip -q -o x.zip xray -d xr && mv xr/xray "$J/$abi/libxray.so" && chmod 755 "$J/$abi/libxray.so"
+            echo "$abi ← Xray-$rel ($want)"
+          done
+      - name: apply Cloud Talk
+        run: |
+          sudo apt-get install -y -qq python3-pil fonts-dejavu-core >/dev/null
+          python3 talk/android/apply.py tg --build "$(cat talk/android/BUILD)"
+      - name: gradle
+        run: |
+          cd tg
+          for i in 1 2 3; do
+            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx7g -XX:MaxMetaspaceSize=1g" :TMessagesProj_AppStandalone:assembleAfatStandalone && break
+            [ $i = 3 ] && exit 1; sleep 30
+          done
+          find . -name '*.apk' -path '*outputs*' | xargs ls -la
+      - name: collect
+        run: |
+          mkdir -p out
+          cp tg/TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk out/CloudTalk-unsigned-ci.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/aapt2" dump xmltree --file AndroidManifest.xml out/CloudTalk-unsigned-ci.apk | grep -E 'messenger\.(Default|Vice)Icon' | tee out/res-check.txt
+          [ "$(wc -l < out/res-check.txt)" -ge 2 ] || { echo "no Cloud/Vice launcher aliases in the manifest"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out
+          retention-days: 3
+

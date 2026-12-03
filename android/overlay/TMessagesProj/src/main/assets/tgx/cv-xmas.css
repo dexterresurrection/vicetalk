@@ -1,0 +1,451 @@
+/*
+ * Cloud VPN / Vice — праздничный слой «Новый год и Рождество» (cv-xmas). Исходник: правьте cv-xmas.src.css,
+ * потом python3 build.py (переменные из tokens/xmas.json и картинки как data: URI попадут в cv-xmas.css).
+ *
+ * Слой ложится ПОВЕРХ любой из пяти тем (dark, ff7, vice-night, vice-day, light) — класс cv-xmas на <html>
+ * ставит cv-xmas.js, когда человек выбрал новогоднюю тему (пункты списка тем; дат нет). Вид выбирается по теме:
+ *   dark и ff7 → «Зимняя ночь» (cloud-night), light → «Снежное утро» (cloud-day),
+ *   vice-night → «Неоновое Рождество», vice-day → «Рождество у моря».
+ * Анимации: cvx-still на <html> (выключены человеком, prefers-reduced-motion, экономия батареи) — всё стоит.
+ */
+/* Сгенерировано xmas/build_xmas.py из tokens/xmas.json — не править руками. */
+/* Праздничный слой: вид по теме (dark/ff7 → cloud-night, light → cloud-day, vice-night, vice-day). */
+.cv-xmas, .cvx-look-cloud-night {
+  --cvx-bg-top: #050A1C;
+  --cvx-bg-mid: #0A1A3A;
+  --cvx-bg-bottom: #12305A;
+  --cvx-surface: #0F1E3D;
+  --cvx-surface-raised: #16294F;
+  --cvx-border: #2C4A7A;
+  --cvx-text: #F3F7FF;
+  --cvx-text-dim: #AFC0E0;
+  --cvx-on-accent: #FFFFFF;
+  --cvx-red: #D02840;
+  --cvx-red-bright: #FF4D63;
+  --cvx-green: #1E8C58;
+  --cvx-green-light: #5BD69A;
+  --cvx-gold: #F4C552;
+  --cvx-gold-deep: #C99A2E;
+  --cvx-snow: #F4F8FF;
+  --cvx-snow-shade: #BFD3EE;
+  --cvx-ice: #9FD8FF;
+  --cvx-glow: #FFE3A3;
+  --cvx-wire: #1B2A3F;
+  --cvx-pine: #0F4A36;
+  --cvx-pine-light: #1D7A52;
+  --cvx-trunk: #5A3A22;
+  --cvx-skin: #F2C7A5;
+  --cvx-deer: #8B5A2B;
+  --cvx-deer-light: #D9B48A;
+  --cvx-bulb1: #FF4D63;
+  --cvx-bulb2: #FFD25A;
+  --cvx-bulb3: #5BE39A;
+  --cvx-bulb4: #62B9FF;
+  --cvx-bulb5: #FFF1CF;
+  --cvx-accent: #D02840;
+  --cvx-sky: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22240%22 height=%22240%22 viewBox=%220 0 240 240%22%3E%3Ccircle cx=%2259.21%22 cy=%22130.26%22 r=%221.0%22 fill=%22%239FD8FF%22 opacity=%220.90%22/%3E%3Cpath d=%22M113.98 134.6Q114.73 138.01 118.14 138.76Q114.73 139.51 113.98 142.92Q113.23 139.51 109.82 138.76Q113.23 138.01 113.98 134.6Z%22 fill=%22%23FFFFFF%22 opacity=%220.36%22/%3E%3Ccircle cx=%22198.29%22 cy=%2264.17%22 r=%220.8%22 fill=%22%23FFFFFF%22 opacity=%220.47%22/%3E%3Cpath d=%22M170.38 125.35Q171.13 128.76 174.54 129.51Q171.13 130.25 170.38 133.67Q169.63 130.25 166.22 129.51Q169.63 128.76 170.38 125.35Z%22 fill=%22%23FFFFFF%22 opacity=%220.64%22/%3E%3Ccircle cx=%22152.26%22 cy=%2238.94%22 r=%220.8%22 fill=%22%239FD8FF%22 opacity=%220.87%22/%3E%3Ccircle cx=%22125.38%22 cy=%22175.97%22 r=%220.6%22 fill=%22%23FFFFFF%22 opacity=%220.45%22/%3E%3Ccircle cx=%22226.14%22 cy=%2213.93%22 r=%220.6%22 fill=%22%23FFFFFF%22 opacity=%220.84%22/%3E%3Ccircle cx=%2266.51%22 cy=%22141.98%22 r=%221.2%22 fill=%22%23FFFFFF%22 opacity=%220.78%22/%3E%3Cpath d=%22M217.69 91.47Q218.44 94.88 221.85 95.63Q218.44 96.38 217.69 99.79Q216.95 96.38 213.53 95.63Q216.95 94.88 217.69 91.47Z%22 fill=%22%239FD8FF%22 opacity=%220.62%22/%3E%3Ccircle cx=%22221.06%22 cy=%22207.9%22 r=%220.6%22 fill=%22%23FFFFFF%22 opacity=%220.37%22/%3E%3Ccircle cx=%22118.81%22 cy=%2263.85%22 r=%221.2%22 fill=%22%23FFFFFF%22 opacity=%220.82%22/%3E%3Ccircle cx=%22202.41%22 cy=%22101.71%22 r=%221.2%22 fill=%22%23FFFFFF%22 opacity=%220.69%22/%3E%3Ccircle cx=%22127.91%22 cy=%2298.56%22 r=%220.8%22 fill=%22%239FD8FF%22 opacity=%220.89%22/%3E%3Ccircle cx=%22162.22%22 cy=%22219.52%22 r=%221.0%22 fill=%22%23FFFFFF%22 opacity=%220.94%22/%3E%3C/svg%3E") 0 0 / 240px 240px, linear-gradient(180deg, #050A1C 0%, #0A1A3A 62%, #12305A 100%);
+  --cvx-garland-base: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%231B2A3F%22 stroke-width=%221.6%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%23FFFFFF%22 stroke-width=%22.5%22 fill=%22none%22 opacity=%22.18%22 transform=%22translate%280 -.4%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Crect x=%2212.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23FF4D63%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Crect x=%2242.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23FFD25A%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Crect x=%2272.6%22 y=%2211%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%235BE39A%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Crect x=%22102.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%2362B9FF%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Crect x=%22132.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FFF1CF%22 opacity=%22.55%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-a: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl392%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF4D63%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FF4D63%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl393%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%235BE39A%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%235BE39A%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl394%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFF1CF%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FFF1CF%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2215%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl392%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23FF4D63%22/%3E%3Cellipse cx=%2213.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%2275%22 cy=%2221%22 r=%2211%22 fill=%22url%28%23gl393%29%22/%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%235BE39A%22/%3E%3Cellipse cx=%2273.8%22 cy=%2219%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22135%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl394%29%22/%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FFF1CF%22/%3E%3Cellipse cx=%22133.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-b: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl395%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFD25A%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FFD25A%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl396%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%2362B9FF%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%2362B9FF%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2245%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl395%29%22/%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23FFD25A%22/%3E%3Cellipse cx=%2243.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22105%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl396%29%22/%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%2362B9FF%22/%3E%3Cellipse cx=%22103.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-snowcap: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2296%22 height=%2216%22 viewBox=%220 0 96 16%22%3E%3Cdefs%3E%3ClinearGradient id=%22sn397%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23F4F8FF%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23F4F8FF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23BFD3EE%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M0 9C4 4 10 3 16 6C22 2 30 1 36 5C42 2 50 2 56 6C62 3 70 2 76 5C82 2 90 4 96 9L96 12C92 13 90 12 88 12C87 15 85 16 84 13C80 12 74 13 70 12C66 12 62 14 58 12C55 12 52 12 50 12C49 15.5 47 16 46 12.5C42 12 36 13 30 12C24 12 20 13 16 12C14 12 12 12 11 12C10 14.5 8.5 15 8 12.5C5 12 2 13 0 12Z%22 fill=%22url%28%23sn397%29%22/%3E%3Cpath d=%22M3 8C8 4 13 4 17 6M38 5C42 3 48 3 52 5M74 5C80 3 86 4 90 6%22 stroke=%22%23FFFFFF%22 stroke-width=%221.2%22 fill=%22none%22 opacity=%22.9%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2222%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2261%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2284%22 cy=%227%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3C/svg%3E");
+  --cvx-hat-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cdefs%3E%3ClinearGradient id=%22ht398%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF4D63%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23D02840%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%237A0F22%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22hf399%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.500%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23BFD3EE%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform=%22translate%2860 100%29 rotate%28-6%29 scale%281.04 1.04%29%22%3E%3Cpath d=%22M-42 -2C-40 -46 -20 -84 8 -90C30 -94 46 -80 50 -62C46 -40 42 -20 40 -2Z%22 fill=%22url%28%23ht398%29%22/%3E%3Cpath d=%22M-28 -12C-26 -44 -12 -72 8 -82%22 stroke=%22%23FFFFFF%22 stroke-width=%225%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.22%22/%3E%3Cpath d=%22M2 -86C24 -98 50 -88 60 -66C64 -57 64 -49 62 -40L50 -42C50 -52 46 -61 38 -66C28 -72 14 -74 2 -86Z%22 fill=%22url%28%23ht398%29%22/%3E%3Cpath d=%22M38 -66C46 -61 50 -52 50 -42L57 -41C57 -52 52 -62 44 -68Z%22 fill=%22%23000000%22 opacity=%22.2%22/%3E%3Cpath d=%22M6 -86C22 -92 40 -88 50 -74%22 stroke=%22%23FFFFFF%22 stroke-width=%223%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.25%22/%3E%3Cpath d=%22M-46 -6Q-40.8 -14 -35.6 -6Q-30.4 -14 -25.2 -6Q-20 -14 -14.8 -6Q-9.6 -14 -4.4 -6Q0.8 -14 6 -6Q11.2 -14 16.4 -6Q21.6 -14 26.8 -6Q32 -14 37.2 -6Q42.4 -14 47.6 -6L48 6Q42.8 14 37.6 6Q32.4 14 27.2 6Q22 14 16.8 6Q11.6 14 6.4 6Q1.2 14 -4 6Q-9.2 14 -14.4 6Q-19.6 14 -24.8 6Q-30 14 -35.2 6Q-40.4 14 -45.6 6Z%22 fill=%22url%28%23hf399%29%22/%3E%3Ccircle cx=%2257%22 cy=%22-38%22 r=%2212%22 fill=%22url%28%23hf399%29%22/%3E%3Ccircle cx=%2253%22 cy=%22-42%22 r=%224.5%22 fill=%22%23FFFFFF%22 opacity=%22.9%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-antlers-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cg transform=%22translate%2864 100%29 rotate%280%29 scale%281%29%22%3E%3Cg transform=%22translate%28-30 0%29 scale%28-1 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cg transform=%22translate%2830 0%29 scale%281 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cpath d=%22M-50 10Q0 -16 50 10%22 stroke=%22%233A2A2A%22 stroke-width=%227%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M-6 -4l-12 -8v16z M6 -4l12 -8v16z%22 fill=%22%23D02840%22/%3E%3Ccircle cx=%220%22 cy=%22-4%22 r=%225%22 fill=%22%23FF4D63%22/%3E%3Ccircle cx=%220%22 cy=%226%22 r=%226%22 fill=%22%23F4C552%22/%3E%3Cpath d=%22M-3 8h6%22 stroke=%22%237A5A10%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-art-gift: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Crect x=%2225.36%22 y=%2256.8%22 width=%2277.28%22 height=%2259.2%22 rx=%223.36%22 fill=%22%23D02840%22/%3E%3Crect x=%2274.08%22 y=%2256.8%22 width=%2228.56%22 height=%2259.2%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2222%22 y=%2242%22 width=%2284%22 height=%2215.8%22 rx=%223.36%22 fill=%22%23D02840%22/%3E%3Crect x=%2222%22 y=%2252.36%22 width=%2284%22 height=%225.18%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2258.12%22 y=%2242%22 width=%2211.76%22 height=%2274%22 fill=%22%23F4C552%22/%3E%3Crect x=%2222%22 y=%2245.7%22 width=%2284%22 height=%229.41%22 fill=%22%23F4C552%22/%3E%3Cpath d=%22M64 42C34.43 16.13 28.89 45.7 64 42Z%22 fill=%22%23F4C552%22/%3E%3Cpath d=%22M64 42C93.57 16.13 99.11 45.7 64 42Z%22 fill=%22%23F4C552%22/%3E%3Cpath d=%22M64 42l-12.94 16.63M64 42l12.94 16.63%22 stroke=%22%23F4C552%22 stroke-width=%228.23%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23F4C552%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23000000%22 fill-opacity=%220.13%22/%3E%3C/svg%3E");
+}
+.cv-xmas.light, .cv-xmas[data-theme='light'], .cvx-look-cloud-day {
+  --cvx-bg-top: #CFE3FF;
+  --cvx-bg-mid: #E9F2FF;
+  --cvx-bg-bottom: #FFFFFF;
+  --cvx-surface: #FFFFFF;
+  --cvx-surface-raised: #F5F9FF;
+  --cvx-border: #C9D8EE;
+  --cvx-text: #13203B;
+  --cvx-text-dim: #4B5B7A;
+  --cvx-on-accent: #FFFFFF;
+  --cvx-red: #C21F38;
+  --cvx-red-bright: #E0283F;
+  --cvx-green: #16704A;
+  --cvx-green-light: #2FA868;
+  --cvx-gold: #F2B51C;
+  --cvx-gold-deep: #8A6408;
+  --cvx-snow: #FFFFFF;
+  --cvx-snow-shade: #CFE0F5;
+  --cvx-ice: #2F8CFF;
+  --cvx-glow: #FFD87A;
+  --cvx-wire: #2E4A3A;
+  --cvx-pine: #1B6B47;
+  --cvx-pine-light: #2E9466;
+  --cvx-trunk: #6B4426;
+  --cvx-skin: #F2C7A5;
+  --cvx-deer: #8B5A2B;
+  --cvx-deer-light: #D9B48A;
+  --cvx-bulb1: #E0283F;
+  --cvx-bulb2: #F2B51C;
+  --cvx-bulb3: #22A45D;
+  --cvx-bulb4: #2F8CFF;
+  --cvx-bulb5: #FF8A3D;
+  --cvx-accent: #C21F38;
+  --cvx-sky: linear-gradient(180deg, #CFE3FF 0%, #E9F2FF 62%, #FFFFFF 100%);
+  --cvx-garland-base: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%232E4A3A%22 stroke-width=%221.6%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%23FFFFFF%22 stroke-width=%22.5%22 fill=%22none%22 opacity=%22.18%22 transform=%22translate%280 -.4%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Crect x=%2212.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23E0283F%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Crect x=%2242.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23F2B51C%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Crect x=%2272.6%22 y=%2211%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%2322A45D%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Crect x=%22102.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%232F8CFF%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Crect x=%22132.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FF8A3D%22 opacity=%22.55%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-a: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl400%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23E0283F%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23E0283F%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl401%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%2322A45D%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%2322A45D%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl402%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF8A3D%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FF8A3D%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2215%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl400%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23E0283F%22/%3E%3Cellipse cx=%2213.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%2275%22 cy=%2221%22 r=%2211%22 fill=%22url%28%23gl401%29%22/%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%2322A45D%22/%3E%3Cellipse cx=%2273.8%22 cy=%2219%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22135%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl402%29%22/%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FF8A3D%22/%3E%3Cellipse cx=%22133.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-b: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl403%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23F2B51C%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23F2B51C%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl404%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%232F8CFF%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%232F8CFF%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2245%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl403%29%22/%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23F2B51C%22/%3E%3Cellipse cx=%2243.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22105%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl404%29%22/%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%232F8CFF%22/%3E%3Cellipse cx=%22103.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-snowcap: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2296%22 height=%2216%22 viewBox=%220 0 96 16%22%3E%3Cdefs%3E%3ClinearGradient id=%22sn405%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23CFE0F5%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M0 9C4 4 10 3 16 6C22 2 30 1 36 5C42 2 50 2 56 6C62 3 70 2 76 5C82 2 90 4 96 9L96 12C92 13 90 12 88 12C87 15 85 16 84 13C80 12 74 13 70 12C66 12 62 14 58 12C55 12 52 12 50 12C49 15.5 47 16 46 12.5C42 12 36 13 30 12C24 12 20 13 16 12C14 12 12 12 11 12C10 14.5 8.5 15 8 12.5C5 12 2 13 0 12Z%22 fill=%22url%28%23sn405%29%22/%3E%3Cpath d=%22M3 8C8 4 13 4 17 6M38 5C42 3 48 3 52 5M74 5C80 3 86 4 90 6%22 stroke=%22%23FFFFFF%22 stroke-width=%221.2%22 fill=%22none%22 opacity=%22.9%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2222%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2261%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2284%22 cy=%227%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3C/svg%3E");
+  --cvx-hat-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cdefs%3E%3ClinearGradient id=%22ht406%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23E0283F%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23C21F38%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%237A0F22%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22hf407%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.500%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23CFE0F5%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform=%22translate%2860 100%29 rotate%28-6%29 scale%281.04 1.04%29%22%3E%3Cpath d=%22M-42 -2C-40 -46 -20 -84 8 -90C30 -94 46 -80 50 -62C46 -40 42 -20 40 -2Z%22 fill=%22url%28%23ht406%29%22/%3E%3Cpath d=%22M-28 -12C-26 -44 -12 -72 8 -82%22 stroke=%22%23FFFFFF%22 stroke-width=%225%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.22%22/%3E%3Cpath d=%22M2 -86C24 -98 50 -88 60 -66C64 -57 64 -49 62 -40L50 -42C50 -52 46 -61 38 -66C28 -72 14 -74 2 -86Z%22 fill=%22url%28%23ht406%29%22/%3E%3Cpath d=%22M38 -66C46 -61 50 -52 50 -42L57 -41C57 -52 52 -62 44 -68Z%22 fill=%22%23000000%22 opacity=%22.2%22/%3E%3Cpath d=%22M6 -86C22 -92 40 -88 50 -74%22 stroke=%22%23FFFFFF%22 stroke-width=%223%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.25%22/%3E%3Cpath d=%22M-46 -6Q-40.8 -14 -35.6 -6Q-30.4 -14 -25.2 -6Q-20 -14 -14.8 -6Q-9.6 -14 -4.4 -6Q0.8 -14 6 -6Q11.2 -14 16.4 -6Q21.6 -14 26.8 -6Q32 -14 37.2 -6Q42.4 -14 47.6 -6L48 6Q42.8 14 37.6 6Q32.4 14 27.2 6Q22 14 16.8 6Q11.6 14 6.4 6Q1.2 14 -4 6Q-9.2 14 -14.4 6Q-19.6 14 -24.8 6Q-30 14 -35.2 6Q-40.4 14 -45.6 6Z%22 fill=%22url%28%23hf407%29%22/%3E%3Ccircle cx=%2257%22 cy=%22-38%22 r=%2212%22 fill=%22url%28%23hf407%29%22/%3E%3Ccircle cx=%2253%22 cy=%22-42%22 r=%224.5%22 fill=%22%23FFFFFF%22 opacity=%22.9%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-antlers-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cg transform=%22translate%2864 100%29 rotate%280%29 scale%281%29%22%3E%3Cg transform=%22translate%28-30 0%29 scale%28-1 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cg transform=%22translate%2830 0%29 scale%281 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cpath d=%22M-50 10Q0 -16 50 10%22 stroke=%22%233A2A2A%22 stroke-width=%227%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M-6 -4l-12 -8v16z M6 -4l12 -8v16z%22 fill=%22%23C21F38%22/%3E%3Ccircle cx=%220%22 cy=%22-4%22 r=%225%22 fill=%22%23E0283F%22/%3E%3Ccircle cx=%220%22 cy=%226%22 r=%226%22 fill=%22%23F2B51C%22/%3E%3Cpath d=%22M-3 8h6%22 stroke=%22%237A5A10%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-art-gift: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Crect x=%2225.36%22 y=%2256.8%22 width=%2277.28%22 height=%2259.2%22 rx=%223.36%22 fill=%22%23C21F38%22/%3E%3Crect x=%2274.08%22 y=%2256.8%22 width=%2228.56%22 height=%2259.2%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2222%22 y=%2242%22 width=%2284%22 height=%2215.8%22 rx=%223.36%22 fill=%22%23C21F38%22/%3E%3Crect x=%2222%22 y=%2252.36%22 width=%2284%22 height=%225.18%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2258.12%22 y=%2242%22 width=%2211.76%22 height=%2274%22 fill=%22%23F2B51C%22/%3E%3Crect x=%2222%22 y=%2245.7%22 width=%2284%22 height=%229.41%22 fill=%22%23F2B51C%22/%3E%3Cpath d=%22M64 42C34.43 16.13 28.89 45.7 64 42Z%22 fill=%22%23F2B51C%22/%3E%3Cpath d=%22M64 42C93.57 16.13 99.11 45.7 64 42Z%22 fill=%22%23F2B51C%22/%3E%3Cpath d=%22M64 42l-12.94 16.63M64 42l12.94 16.63%22 stroke=%22%23F2B51C%22 stroke-width=%228.23%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23F2B51C%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23000000%22 fill-opacity=%220.13%22/%3E%3C/svg%3E");
+}
+.cv-xmas.vice-night, .cv-xmas[data-theme='vice-night'], .cvx-look-vice-night {
+  --cvx-bg-top: #07041C;
+  --cvx-bg-mid: #1A0B4A;
+  --cvx-bg-bottom: #3A0F5E;
+  --cvx-surface: #160A3D;
+  --cvx-surface-raised: #22105C;
+  --cvx-border: #6A2BB8;
+  --cvx-text: #FFF6FD;
+  --cvx-text-dim: #E4D2FF;
+  --cvx-on-accent: #12062E;
+  --cvx-red: #FF2E63;
+  --cvx-red-bright: #FF5C85;
+  --cvx-green: #18E08A;
+  --cvx-green-light: #6BFFB8;
+  --cvx-gold: #FFC83D;
+  --cvx-gold-deep: #E09A10;
+  --cvx-snow: #FFFFFF;
+  --cvx-snow-shade: #B9A2F0;
+  --cvx-ice: #00E5FF;
+  --cvx-glow: #FF2BD6;
+  --cvx-wire: #2A1458;
+  --cvx-pine: #0A3B3A;
+  --cvx-pine-light: #12795F;
+  --cvx-trunk: #3A1E5A;
+  --cvx-skin: #F2C7A5;
+  --cvx-deer: #8B5A2B;
+  --cvx-deer-light: #D9B48A;
+  --cvx-bulb1: #FF2E63;
+  --cvx-bulb2: #FFC83D;
+  --cvx-bulb3: #2BFF9E;
+  --cvx-bulb4: #00E5FF;
+  --cvx-bulb5: #FF2BD6;
+  --cvx-accent: #FF2E63;
+  --cvx-sky: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22240%22 height=%22240%22 viewBox=%220 0 240 240%22%3E%3Ccircle cx=%2259.21%22 cy=%22130.26%22 r=%221.0%22 fill=%22%2300E5FF%22 opacity=%220.90%22/%3E%3Cpath d=%22M113.98 134.6Q114.73 138.01 118.14 138.76Q114.73 139.51 113.98 142.92Q113.23 139.51 109.82 138.76Q113.23 138.01 113.98 134.6Z%22 fill=%22%23FFFFFF%22 opacity=%220.36%22/%3E%3Ccircle cx=%22198.29%22 cy=%2264.17%22 r=%220.8%22 fill=%22%23FFFFFF%22 opacity=%220.47%22/%3E%3Cpath d=%22M170.38 125.35Q171.13 128.76 174.54 129.51Q171.13 130.25 170.38 133.67Q169.63 130.25 166.22 129.51Q169.63 128.76 170.38 125.35Z%22 fill=%22%23FFFFFF%22 opacity=%220.64%22/%3E%3Ccircle cx=%22152.26%22 cy=%2238.94%22 r=%220.8%22 fill=%22%2300E5FF%22 opacity=%220.87%22/%3E%3Ccircle cx=%22125.38%22 cy=%22175.97%22 r=%220.6%22 fill=%22%23FFFFFF%22 opacity=%220.45%22/%3E%3Ccircle cx=%22226.14%22 cy=%2213.93%22 r=%220.6%22 fill=%22%23FFFFFF%22 opacity=%220.84%22/%3E%3Ccircle cx=%2266.51%22 cy=%22141.98%22 r=%221.2%22 fill=%22%23FFFFFF%22 opacity=%220.78%22/%3E%3Cpath d=%22M217.69 91.47Q218.44 94.88 221.85 95.63Q218.44 96.38 217.69 99.79Q216.95 96.38 213.53 95.63Q216.95 94.88 217.69 91.47Z%22 fill=%22%2300E5FF%22 opacity=%220.62%22/%3E%3Ccircle cx=%22221.06%22 cy=%22207.9%22 r=%220.6%22 fill=%22%23FFFFFF%22 opacity=%220.37%22/%3E%3Ccircle cx=%22118.81%22 cy=%2263.85%22 r=%221.2%22 fill=%22%23FFFFFF%22 opacity=%220.82%22/%3E%3Ccircle cx=%22202.41%22 cy=%22101.71%22 r=%221.2%22 fill=%22%23FFFFFF%22 opacity=%220.69%22/%3E%3Ccircle cx=%22127.91%22 cy=%2298.56%22 r=%220.8%22 fill=%22%2300E5FF%22 opacity=%220.89%22/%3E%3Ccircle cx=%22162.22%22 cy=%22219.52%22 r=%221.0%22 fill=%22%23FFFFFF%22 opacity=%220.94%22/%3E%3C/svg%3E") 0 0 / 240px 240px, linear-gradient(180deg, #07041C 0%, #1A0B4A 62%, #3A0F5E 100%);
+  --cvx-garland-base: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%232A1458%22 stroke-width=%221.6%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%23FFFFFF%22 stroke-width=%22.5%22 fill=%22none%22 opacity=%22.18%22 transform=%22translate%280 -.4%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Crect x=%2212.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23FF2E63%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Crect x=%2242.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23FFC83D%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Crect x=%2272.6%22 y=%2211%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%232BFF9E%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Crect x=%22102.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%2300E5FF%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Crect x=%22132.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FF2BD6%22 opacity=%22.55%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-a: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl408%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF2E63%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FF2E63%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl409%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%232BFF9E%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%232BFF9E%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl410%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF2BD6%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FF2BD6%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2215%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl408%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23FF2E63%22/%3E%3Cellipse cx=%2213.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%2275%22 cy=%2221%22 r=%2211%22 fill=%22url%28%23gl409%29%22/%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%232BFF9E%22/%3E%3Cellipse cx=%2273.8%22 cy=%2219%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22135%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl410%29%22/%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FF2BD6%22/%3E%3Cellipse cx=%22133.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-b: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl411%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFC83D%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FFC83D%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl412%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%2300E5FF%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%2300E5FF%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2245%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl411%29%22/%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23FFC83D%22/%3E%3Cellipse cx=%2243.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22105%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl412%29%22/%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%2300E5FF%22/%3E%3Cellipse cx=%22103.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-snowcap: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2296%22 height=%2216%22 viewBox=%220 0 96 16%22%3E%3Cdefs%3E%3ClinearGradient id=%22sn413%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23B9A2F0%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M0 9C4 4 10 3 16 6C22 2 30 1 36 5C42 2 50 2 56 6C62 3 70 2 76 5C82 2 90 4 96 9L96 12C92 13 90 12 88 12C87 15 85 16 84 13C80 12 74 13 70 12C66 12 62 14 58 12C55 12 52 12 50 12C49 15.5 47 16 46 12.5C42 12 36 13 30 12C24 12 20 13 16 12C14 12 12 12 11 12C10 14.5 8.5 15 8 12.5C5 12 2 13 0 12Z%22 fill=%22url%28%23sn413%29%22/%3E%3Cpath d=%22M3 8C8 4 13 4 17 6M38 5C42 3 48 3 52 5M74 5C80 3 86 4 90 6%22 stroke=%22%23FFFFFF%22 stroke-width=%221.2%22 fill=%22none%22 opacity=%22.9%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2222%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2261%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2284%22 cy=%227%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3C/svg%3E");
+  --cvx-hat-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cdefs%3E%3ClinearGradient id=%22ht414%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF5C85%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23FF2E63%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%237A0F22%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22hf415%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.500%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23B9A2F0%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform=%22translate%2860 100%29 rotate%28-6%29 scale%281.04 1.04%29%22%3E%3Cpath d=%22M-42 -2C-40 -46 -20 -84 8 -90C30 -94 46 -80 50 -62C46 -40 42 -20 40 -2Z%22 fill=%22url%28%23ht414%29%22/%3E%3Cpath d=%22M-28 -12C-26 -44 -12 -72 8 -82%22 stroke=%22%23FFFFFF%22 stroke-width=%225%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.22%22/%3E%3Cpath d=%22M2 -86C24 -98 50 -88 60 -66C64 -57 64 -49 62 -40L50 -42C50 -52 46 -61 38 -66C28 -72 14 -74 2 -86Z%22 fill=%22url%28%23ht414%29%22/%3E%3Cpath d=%22M38 -66C46 -61 50 -52 50 -42L57 -41C57 -52 52 -62 44 -68Z%22 fill=%22%23000000%22 opacity=%22.2%22/%3E%3Cpath d=%22M6 -86C22 -92 40 -88 50 -74%22 stroke=%22%23FFFFFF%22 stroke-width=%223%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.25%22/%3E%3Cpath d=%22M-46 -6Q-40.8 -14 -35.6 -6Q-30.4 -14 -25.2 -6Q-20 -14 -14.8 -6Q-9.6 -14 -4.4 -6Q0.8 -14 6 -6Q11.2 -14 16.4 -6Q21.6 -14 26.8 -6Q32 -14 37.2 -6Q42.4 -14 47.6 -6L48 6Q42.8 14 37.6 6Q32.4 14 27.2 6Q22 14 16.8 6Q11.6 14 6.4 6Q1.2 14 -4 6Q-9.2 14 -14.4 6Q-19.6 14 -24.8 6Q-30 14 -35.2 6Q-40.4 14 -45.6 6Z%22 fill=%22url%28%23hf415%29%22/%3E%3Ccircle cx=%2257%22 cy=%22-38%22 r=%2212%22 fill=%22url%28%23hf415%29%22/%3E%3Ccircle cx=%2253%22 cy=%22-42%22 r=%224.5%22 fill=%22%23FFFFFF%22 opacity=%22.9%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-antlers-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cg transform=%22translate%2864 100%29 rotate%280%29 scale%281%29%22%3E%3Cg transform=%22translate%28-30 0%29 scale%28-1 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cg transform=%22translate%2830 0%29 scale%281 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cpath d=%22M-50 10Q0 -16 50 10%22 stroke=%22%233A2A2A%22 stroke-width=%227%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M-6 -4l-12 -8v16z M6 -4l12 -8v16z%22 fill=%22%23FF2E63%22/%3E%3Ccircle cx=%220%22 cy=%22-4%22 r=%225%22 fill=%22%23FF5C85%22/%3E%3Ccircle cx=%220%22 cy=%226%22 r=%226%22 fill=%22%23FFC83D%22/%3E%3Cpath d=%22M-3 8h6%22 stroke=%22%237A5A10%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-art-gift: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Crect x=%2225.36%22 y=%2256.8%22 width=%2277.28%22 height=%2259.2%22 rx=%223.36%22 fill=%22%23FF2E63%22/%3E%3Crect x=%2274.08%22 y=%2256.8%22 width=%2228.56%22 height=%2259.2%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2222%22 y=%2242%22 width=%2284%22 height=%2215.8%22 rx=%223.36%22 fill=%22%23FF2E63%22/%3E%3Crect x=%2222%22 y=%2252.36%22 width=%2284%22 height=%225.18%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2258.12%22 y=%2242%22 width=%2211.76%22 height=%2274%22 fill=%22%23FFC83D%22/%3E%3Crect x=%2222%22 y=%2245.7%22 width=%2284%22 height=%229.41%22 fill=%22%23FFC83D%22/%3E%3Cpath d=%22M64 42C34.43 16.13 28.89 45.7 64 42Z%22 fill=%22%23FFC83D%22/%3E%3Cpath d=%22M64 42C93.57 16.13 99.11 45.7 64 42Z%22 fill=%22%23FFC83D%22/%3E%3Cpath d=%22M64 42l-12.94 16.63M64 42l12.94 16.63%22 stroke=%22%23FFC83D%22 stroke-width=%228.23%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23FFC83D%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23000000%22 fill-opacity=%220.13%22/%3E%3C/svg%3E");
+}
+.cv-xmas.vice-day, .cv-xmas[data-theme='vice-day'], .cvx-look-vice-day {
+  --cvx-bg-top: #0FB4FF;
+  --cvx-bg-mid: #7FE3FF;
+  --cvx-bg-bottom: #FFF3E2;
+  --cvx-surface: #FFFFFF;
+  --cvx-surface-raised: #FFF8EE;
+  --cvx-border: #18C4FF;
+  --cvx-text: #0B1F4A;
+  --cvx-text-dim: #3B4F7A;
+  --cvx-on-accent: #FFFFFF;
+  --cvx-red: #D01E3A;
+  --cvx-red-bright: #FF3355;
+  --cvx-green: #0C7F45;
+  --cvx-green-light: #2CCB78;
+  --cvx-gold: #FFB800;
+  --cvx-gold-deep: #9A6A00;
+  --cvx-snow: #FFFFFF;
+  --cvx-snow-shade: #BDEBFF;
+  --cvx-ice: #00B8C8;
+  --cvx-glow: #FF6FB0;
+  --cvx-wire: #0E5A3A;
+  --cvx-pine: #0F8F45;
+  --cvx-pine-light: #2CCB78;
+  --cvx-trunk: #8A5A2E;
+  --cvx-skin: #F2C7A5;
+  --cvx-deer: #8B5A2B;
+  --cvx-deer-light: #D9B48A;
+  --cvx-bulb1: #FF3355;
+  --cvx-bulb2: #FFB800;
+  --cvx-bulb3: #13C46A;
+  --cvx-bulb4: #00B8E6;
+  --cvx-bulb5: #FF2E93;
+  --cvx-accent: #D01E3A;
+  --cvx-sky: linear-gradient(180deg, #0FB4FF 0%, #7FE3FF 62%, #FFF3E2 100%);
+  --cvx-garland-base: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%230E5A3A%22 stroke-width=%221.6%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M0 3L5 3.84L10 4.66L15 5.47L20 6.25L25 7L30 7.7L35 8.35L40 8.95L45 9.47L50 9.93L55 10.31L60 10.61L65 10.83L70 10.96L75 11L80 10.96L85 10.83L90 10.61L95 10.31L100 9.93L105 9.47L110 8.95L115 8.35L120 7.7L125 7L130 6.25L135 5.47L140 4.66L145 3.84L150 3%22 stroke=%22%23FFFFFF%22 stroke-width=%22.5%22 fill=%22none%22 opacity=%22.18%22 transform=%22translate%280 -.4%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Crect x=%2212.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23FF3355%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Crect x=%2242.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23FFB800%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Crect x=%2272.6%22 y=%2211%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%2313C46A%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Crect x=%22102.6%22 y=%229.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%2300B8E6%22 opacity=%22.55%22/%3E%3C/g%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Crect x=%22132.6%22 y=%225.47%22 width=%224.8%22 height=%224%22 rx=%221%22 fill=%22%232A2A33%22/%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FF2E93%22 opacity=%22.55%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-a: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl416%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF3355%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FF3355%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl417%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%2313C46A%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%2313C46A%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl418%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF2E93%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FF2E93%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2215%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl416%29%22/%3E%3Cg transform=%22rotate%289.6 15 6.47%29%22%3E%3Cpath d=%22M11.6 9.47C10.8 15.47 13 19.97 15 19.97C17 19.97 19.2 15.47 18.4 9.47Z%22 fill=%22%23FF3355%22/%3E%3Cellipse cx=%2213.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%2275%22 cy=%2221%22 r=%2211%22 fill=%22url%28%23gl417%29%22/%3E%3Cg transform=%22rotate%28-0 75 12%29%22%3E%3Cpath d=%22M71.6 15C70.8 21 73 25.5 75 25.5C77 25.5 79.2 21 78.4 15Z%22 fill=%22%2313C46A%22/%3E%3Cellipse cx=%2273.8%22 cy=%2219%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22135%22 cy=%2215.47%22 r=%2211%22 fill=%22url%28%23gl418%29%22/%3E%3Cg transform=%22rotate%28-9.6 135 6.47%29%22%3E%3Cpath d=%22M131.6 9.47C130.8 15.47 133 19.97 135 19.97C137 19.97 139.2 15.47 138.4 9.47Z%22 fill=%22%23FF2E93%22/%3E%3Cellipse cx=%22133.8%22 cy=%2213.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-garland-b: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22150%22 height=%2230%22 viewBox=%220 0 150 30%22%3E%3Cdefs%3E%3CradialGradient id=%22gl419%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFB800%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23FFB800%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3CradialGradient id=%22gl420%22 cx=%220.5%22 cy=%220.5%22 r=%220.5%22%3E%3Cstop offset=%220.000%22 stop-color=%22%2300B8E6%22 stop-opacity=%220.7%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%2300B8E6%22 stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx=%2245%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl419%29%22/%3E%3Cg transform=%22rotate%284.8 45 10.47%29%22%3E%3Cpath d=%22M41.6 13.47C40.8 19.47 43 23.97 45 23.97C47 23.97 49.2 19.47 48.4 13.47Z%22 fill=%22%23FFB800%22/%3E%3Cellipse cx=%2243.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%22105%22 cy=%2219.47%22 r=%2211%22 fill=%22url%28%23gl420%29%22/%3E%3Cg transform=%22rotate%28-4.8 105 10.47%29%22%3E%3Cpath d=%22M101.6 13.47C100.8 19.47 103 23.97 105 23.97C107 23.97 109.2 19.47 108.4 13.47Z%22 fill=%22%2300B8E6%22/%3E%3Cellipse cx=%22103.8%22 cy=%2217.47%22 rx=%221%22 ry=%222.2%22 fill=%22%23FFFFFF%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-snowcap: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2296%22 height=%2216%22 viewBox=%220 0 96 16%22%3E%3Cdefs%3E%3ClinearGradient id=%22sn421%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23BDEBFF%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M0 9C4 4 10 3 16 6C22 2 30 1 36 5C42 2 50 2 56 6C62 3 70 2 76 5C82 2 90 4 96 9L96 12C92 13 90 12 88 12C87 15 85 16 84 13C80 12 74 13 70 12C66 12 62 14 58 12C55 12 52 12 50 12C49 15.5 47 16 46 12.5C42 12 36 13 30 12C24 12 20 13 16 12C14 12 12 12 11 12C10 14.5 8.5 15 8 12.5C5 12 2 13 0 12Z%22 fill=%22url%28%23sn421%29%22/%3E%3Cpath d=%22M3 8C8 4 13 4 17 6M38 5C42 3 48 3 52 5M74 5C80 3 86 4 90 6%22 stroke=%22%23FFFFFF%22 stroke-width=%221.2%22 fill=%22none%22 opacity=%22.9%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2222%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2261%22 cy=%226%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3Ccircle cx=%2284%22 cy=%227%22 r=%22.7%22 fill=%22%23FFFFFF%22/%3E%3C/svg%3E");
+  --cvx-hat-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cdefs%3E%3ClinearGradient id=%22ht422%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FF3355%22/%3E%3Cstop offset=%220.550%22 stop-color=%22%23D01E3A%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%237A0F22%22/%3E%3C/linearGradient%3E%3ClinearGradient id=%22hf423%22 x1=%220%22 y1=%220%22 x2=%220%22 y2=%221%22%3E%3Cstop offset=%220.000%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%220.500%22 stop-color=%22%23FFFFFF%22/%3E%3Cstop offset=%221.000%22 stop-color=%22%23BDEBFF%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg transform=%22translate%2860 100%29 rotate%28-6%29 scale%281.04 1.04%29%22%3E%3Cpath d=%22M-42 -2C-40 -46 -20 -84 8 -90C30 -94 46 -80 50 -62C46 -40 42 -20 40 -2Z%22 fill=%22url%28%23ht422%29%22/%3E%3Cpath d=%22M-28 -12C-26 -44 -12 -72 8 -82%22 stroke=%22%23FFFFFF%22 stroke-width=%225%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.22%22/%3E%3Cpath d=%22M2 -86C24 -98 50 -88 60 -66C64 -57 64 -49 62 -40L50 -42C50 -52 46 -61 38 -66C28 -72 14 -74 2 -86Z%22 fill=%22url%28%23ht422%29%22/%3E%3Cpath d=%22M38 -66C46 -61 50 -52 50 -42L57 -41C57 -52 52 -62 44 -68Z%22 fill=%22%23000000%22 opacity=%22.2%22/%3E%3Cpath d=%22M6 -86C22 -92 40 -88 50 -74%22 stroke=%22%23FFFFFF%22 stroke-width=%223%22 stroke-linecap=%22round%22 fill=%22none%22 opacity=%22.25%22/%3E%3Cpath d=%22M-46 -6Q-40.8 -14 -35.6 -6Q-30.4 -14 -25.2 -6Q-20 -14 -14.8 -6Q-9.6 -14 -4.4 -6Q0.8 -14 6 -6Q11.2 -14 16.4 -6Q21.6 -14 26.8 -6Q32 -14 37.2 -6Q42.4 -14 47.6 -6L48 6Q42.8 14 37.6 6Q32.4 14 27.2 6Q22 14 16.8 6Q11.6 14 6.4 6Q1.2 14 -4 6Q-9.2 14 -14.4 6Q-19.6 14 -24.8 6Q-30 14 -35.2 6Q-40.4 14 -45.6 6Z%22 fill=%22url%28%23hf423%29%22/%3E%3Ccircle cx=%2257%22 cy=%22-38%22 r=%2212%22 fill=%22url%28%23hf423%29%22/%3E%3Ccircle cx=%2253%22 cy=%22-42%22 r=%224.5%22 fill=%22%23FFFFFF%22 opacity=%22.9%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-antlers-img: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Cg transform=%22translate%2864 100%29 rotate%280%29 scale%281%29%22%3E%3Cg transform=%22translate%28-30 0%29 scale%28-1 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cg transform=%22translate%2830 0%29 scale%281 1%29%22%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%235A3418%22 stroke-width=%2211%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3Cpath d=%22M0 0C-4 -18 -2 -34 8 -46M2 -20C-8 -24 -14 -32 -16 -40M4 -32C12 -34 18 -40 20 -48M6 -40C2 -46 2 -52 4 -58%22 stroke=%22%23C98A4B%22 stroke-width=%227%22 stroke-linecap=%22round%22 fill=%22none%22/%3E%3C/g%3E%3Cpath d=%22M-50 10Q0 -16 50 10%22 stroke=%22%233A2A2A%22 stroke-width=%227%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M-6 -4l-12 -8v16z M6 -4l12 -8v16z%22 fill=%22%23D01E3A%22/%3E%3Ccircle cx=%220%22 cy=%22-4%22 r=%225%22 fill=%22%23FF3355%22/%3E%3Ccircle cx=%220%22 cy=%226%22 r=%226%22 fill=%22%23FFB800%22/%3E%3Cpath d=%22M-3 8h6%22 stroke=%22%237A5A10%22 stroke-width=%221.5%22/%3E%3C/g%3E%3C/svg%3E");
+  --cvx-art-gift: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22128%22 height=%22128%22 viewBox=%220 0 128 128%22%3E%3Crect x=%2225.36%22 y=%2256.8%22 width=%2277.28%22 height=%2259.2%22 rx=%223.36%22 fill=%22%23D01E3A%22/%3E%3Crect x=%2274.08%22 y=%2256.8%22 width=%2228.56%22 height=%2259.2%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2222%22 y=%2242%22 width=%2284%22 height=%2215.8%22 rx=%223.36%22 fill=%22%23D01E3A%22/%3E%3Crect x=%2222%22 y=%2252.36%22 width=%2284%22 height=%225.18%22 fill=%22%23000000%22 fill-opacity=%220.20%22/%3E%3Crect x=%2258.12%22 y=%2242%22 width=%2211.76%22 height=%2274%22 fill=%22%23FFB800%22/%3E%3Crect x=%2222%22 y=%2245.7%22 width=%2284%22 height=%229.41%22 fill=%22%23FFB800%22/%3E%3Cpath d=%22M64 42C34.43 16.13 28.89 45.7 64 42Z%22 fill=%22%23FFB800%22/%3E%3Cpath d=%22M64 42C93.57 16.13 99.11 45.7 64 42Z%22 fill=%22%23FFB800%22/%3E%3Cpath d=%22M64 42l-12.94 16.63M64 42l12.94 16.63%22 stroke=%22%23FFB800%22 stroke-width=%228.23%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23FFB800%22/%3E%3Ccircle cx=%2264%22 cy=%2242%22 r=%228.23%22 fill=%22%23000000%22 fill-opacity=%220.13%22/%3E%3C/svg%3E");
+}
+
+/* ═════════ фон страницы: сцена снизу + небо (со звёздами ночью) ═════════ */
+/* Фон — слой body::before под содержимым (виден там, где у программы прозрачный фон). Темы Vice из vice.css рисуют
+   тот же слой — правила по видам внизу файла подменяют картинку; без vice.css слой ставится здесь же.
+   top/left/right/bottom вместо inset — для WebView старше Chrome 87. */
+html.cv-xmas:not(.cvx-nobg) body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+html.cv-xmas.ff7:not(.cvx-nobg) body, html.cv-xmas[data-theme='ff7']:not(.cvx-nobg) body {
+  background: transparent;
+  background-color: var(--cvx-bg-top);
+}
+
+/* ═════════ снег на окнах и карточках ═════════ */
+.cv-xmas .ff-window::after, .cv-xmas .vc-window::after, .cv-xmas .cvx-snowcap::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: -10px;
+  height: 16px;
+  background: var(--cvx-snowcap) left top / 96px 16px repeat-x;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 1px 1px rgba(0, 20, 60, 0.18));
+}
+.cv-xmas .cvx-snowcap { position: relative; }
+.cv-xmas .ff-window--flat::after, .cv-xmas .cvx-nosnow::after { content: none; }
+
+/* кнопка темы (cv-theme.js) в праздник — со снежной шапкой */
+.cv-xmas .cvt { overflow: visible; }
+.cv-xmas .cvt::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: -7px;
+  height: 11px;
+  background: var(--cvx-snowcap) left top / 66px 11px repeat-x;
+  pointer-events: none;
+}
+
+/* ═════════ гирлянда (элемент ставит cv-xmas.js: вверху экрана или под шапкой) ═════════ */
+.cvx-garland {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: env(safe-area-inset-top, 0px);
+  height: 30px;
+  pointer-events: none;
+  z-index: 2147481500;
+  overflow: hidden;
+}
+.cvx-garland.cvx-garland--in { position: absolute; top: auto; bottom: -24px; z-index: 5; }
+.cvx-garland > i { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background-repeat: repeat-x; background-size: 150px 30px; background-position: 0 0; }
+.cvx-garland > .cvx-g0 { background-image: var(--cvx-garland-base); }
+.cvx-garland > .cvx-g1 { background-image: var(--cvx-garland-a); animation: cvx-twinkle 2.6s ease-in-out infinite alternate; }
+.cvx-garland > .cvx-g2 { background-image: var(--cvx-garland-b); animation: cvx-twinkle 2.6s ease-in-out -1.3s infinite alternate; }
+.cvx-garland.cvx-garland--compact { height: 22px; }
+.cvx-garland.cvx-garland--compact > i { background-size: 110px 22px; }
+@keyframes cvx-twinkle { 0%, 20% { opacity: 1; } 80%, 100% { opacity: 0.12; } }
+
+/* ═════════ снег (canvas) и салют ═════════ */
+.cvx-snow, .cvx-fw {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2147481000;
+  transition: opacity 1.2s ease;
+}
+.cvx-fw { z-index: 2147482100; }
+.cvx-snow.cvx-quiet { opacity: 0; }
+
+/* ═════════ шапка Санты на логотипе / аватаре: CvXmas.hat(el) ═════════ */
+.cvx-hat-host { position: relative; }
+.cvx-hat {
+  position: absolute;
+  width: var(--cvx-hat-size, 46%);
+  aspect-ratio: 1;
+  left: var(--cvx-hat-x, -12%);
+  top: var(--cvx-hat-y, -30%);
+  transform: rotate(var(--cvx-hat-rot, -14deg));
+  background: var(--cvx-hat-img) center / contain no-repeat;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+.cvx-hat.cvx-hat--antlers { background-image: var(--cvx-antlers-img); --cvx-hat-y: -38%; --cvx-hat-x: 8%; --cvx-hat-size: 84%; --cvx-hat-rot: 0deg; }
+html:not(.cv-xmas) .cvx-hat { display: none; }
+
+/* ═════════ атрибутика как картинки: <i class="cvx-art" data-art="tree"></i> ═════════ */
+.cvx-art { display: inline-block; width: 64px; height: 64px; background: center / contain no-repeat; vertical-align: middle; }
+/* картинка по data-art — правила по видам внизу файла (xmas-art/items/<вид>/<имя>.svg) */
+html:not(.cv-xmas) .cvx-only { display: none !important; }
+html.cv-xmas .cvx-hide { display: none !important; }
+
+/* ═════════ кнопки, ссылки, выделение — праздничные акценты (кнопки набора) ═════════ */
+.cv-xmas .cvx-btn {
+  background: linear-gradient(180deg, var(--cvx-red-bright), var(--cvx-red));
+  color: var(--cvx-on-accent);
+  border-color: var(--cvx-gold);
+}
+.cvx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 2px solid var(--cvx-gold, #F4C552);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08), 0 6px 18px -6px var(--cvx-red, #D02840);
+}
+.cv-xmas ::selection { background: color-mix(in srgb, var(--cvx-red) 40%, transparent); }
+
+/* ═════════ поздравление и отсчёт ═════════ */
+.cvx-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  z-index: 2147482200;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 460px);
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: var(--cvx-surface-raised, #16294F);
+  color: var(--cvx-text, #F3F7FF);
+  border: 2px solid var(--cvx-gold, #F4C552);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35), 0 0 22px -6px var(--cvx-glow, #FFE3A3);
+  font: 800 15px/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  pointer-events: none;
+}
+.cvx-toast.cvx-in { opacity: 1; transform: translate(-50%, 0); }
+.cvx-toast::before { content: ''; width: 34px; height: 34px; flex: none; background: var(--cvx-art-gift) center / contain no-repeat; }
+.cvx-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--cvx-surface, #0F1E3D);
+  color: var(--cvx-text, #F3F7FF);
+  border: 1px solid var(--cvx-border, #2C4A7A);
+  font: 700 13px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.cvx-count b { color: var(--cvx-gold); font-weight: 900; }
+
+/* ═════════ всё стоит: выключено человеком, prefers-reduced-motion, экономия батареи ═════════ */
+html.cvx-still .cvx-garland > i { animation: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .cvx-garland > i { animation: none !important; opacity: 1 !important; }
+  .cvx-toast { transition: none; }
+  .cvx-snow { transition: none; }
+}
+
+/* ═════════ картинки-файлы по видам (сгенерировано; адреса относительно этого файла: xmas-art/…) ═════════ */
+html.cv-xmas:not(.light):not(.vice):not([data-theme^='vice']):not([data-theme='light']):not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-cloud-night.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+@media (max-width: 760px) {
+html.cv-xmas:not(.light):not(.vice):not([data-theme^='vice']):not([data-theme='light']):not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-cloud-night-980.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+}
+html.cv-xmas.light:not(.vice):not(.cvx-nobg) body::before,
+html.cv-xmas[data-theme='light']:not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-cloud-day.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+@media (max-width: 760px) {
+html.cv-xmas.light:not(.vice):not(.cvx-nobg) body::before,
+html.cv-xmas[data-theme='light']:not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-cloud-day-980.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+}
+html.cv-xmas.vice-night:not(.cvx-nobg) body::before,
+html.cv-xmas[data-theme='vice-night']:not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-vice-night.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+@media (max-width: 760px) {
+html.cv-xmas.vice-night:not(.cvx-nobg) body::before,
+html.cv-xmas[data-theme='vice-night']:not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-vice-night-980.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+}
+html.cv-xmas.vice-day:not(.cvx-nobg) body::before,
+html.cv-xmas[data-theme='vice-day']:not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-vice-day.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+@media (max-width: 760px) {
+html.cv-xmas.vice-day:not(.cvx-nobg) body::before,
+html.cv-xmas[data-theme='vice-day']:not(.cvx-nobg) body::before {
+  background: url('xmas-art/scene-vice-day-980.webp') center bottom / max(100%, 980px) auto no-repeat, var(--cvx-sky);
+}
+}
+.cv-xmas .cvx-art[data-art='tree'], .cvx-look-cloud-night .cvx-art[data-art='tree'] { background-image: url('xmas-art/items/cloud-night/tree.svg'); }
+.cv-xmas .cvx-art[data-art='gift'], .cvx-look-cloud-night .cvx-art[data-art='gift'] { background-image: url('xmas-art/items/cloud-night/gift.svg'); }
+.cv-xmas .cvx-art[data-art='gifts'], .cvx-look-cloud-night .cvx-art[data-art='gifts'] { background-image: url('xmas-art/items/cloud-night/gifts.svg'); }
+.cv-xmas .cvx-art[data-art='reindeer'], .cvx-look-cloud-night .cvx-art[data-art='reindeer'] { background-image: url('xmas-art/items/cloud-night/reindeer.svg'); }
+.cv-xmas .cvx-art[data-art='santa'], .cvx-look-cloud-night .cvx-art[data-art='santa'] { background-image: url('xmas-art/items/cloud-night/santa.svg'); }
+.cv-xmas .cvx-art[data-art='sleigh'], .cvx-look-cloud-night .cvx-art[data-art='sleigh'] { background-image: url('xmas-art/items/cloud-night/sleigh.svg'); }
+.cv-xmas .cvx-art[data-art='bauble'], .cvx-look-cloud-night .cvx-art[data-art='bauble'] { background-image: url('xmas-art/items/cloud-night/bauble.svg'); }
+.cv-xmas .cvx-art[data-art='star'], .cvx-look-cloud-night .cvx-art[data-art='star'] { background-image: url('xmas-art/items/cloud-night/star.svg'); }
+.cv-xmas .cvx-art[data-art='snowman'], .cvx-look-cloud-night .cvx-art[data-art='snowman'] { background-image: url('xmas-art/items/cloud-night/snowman.svg'); }
+.cv-xmas .cvx-art[data-art='snowflake'], .cvx-look-cloud-night .cvx-art[data-art='snowflake'] { background-image: url('xmas-art/items/cloud-night/snowflake.svg'); }
+.cv-xmas .cvx-art[data-art='bell'], .cvx-look-cloud-night .cvx-art[data-art='bell'] { background-image: url('xmas-art/items/cloud-night/bell.svg'); }
+.cv-xmas .cvx-art[data-art='candy'], .cvx-look-cloud-night .cvx-art[data-art='candy'] { background-image: url('xmas-art/items/cloud-night/candy.svg'); }
+.cv-xmas .cvx-art[data-art='stocking'], .cvx-look-cloud-night .cvx-art[data-art='stocking'] { background-image: url('xmas-art/items/cloud-night/stocking.svg'); }
+.cv-xmas .cvx-art[data-art='wreath'], .cvx-look-cloud-night .cvx-art[data-art='wreath'] { background-image: url('xmas-art/items/cloud-night/wreath.svg'); }
+.cv-xmas.light .cvx-art[data-art='tree'], .cv-xmas[data-theme='light'] .cvx-art[data-art='tree'], .cvx-look-cloud-day .cvx-art[data-art='tree'] { background-image: url('xmas-art/items/cloud-day/tree.svg'); }
+.cv-xmas.light .cvx-art[data-art='gift'], .cv-xmas[data-theme='light'] .cvx-art[data-art='gift'], .cvx-look-cloud-day .cvx-art[data-art='gift'] { background-image: url('xmas-art/items/cloud-day/gift.svg'); }
+.cv-xmas.light .cvx-art[data-art='gifts'], .cv-xmas[data-theme='light'] .cvx-art[data-art='gifts'], .cvx-look-cloud-day .cvx-art[data-art='gifts'] { background-image: url('xmas-art/items/cloud-day/gifts.svg'); }
+.cv-xmas.light .cvx-art[data-art='reindeer'], .cv-xmas[data-theme='light'] .cvx-art[data-art='reindeer'], .cvx-look-cloud-day .cvx-art[data-art='reindeer'] { background-image: url('xmas-art/items/cloud-day/reindeer.svg'); }
+.cv-xmas.light .cvx-art[data-art='santa'], .cv-xmas[data-theme='light'] .cvx-art[data-art='santa'], .cvx-look-cloud-day .cvx-art[data-art='santa'] { background-image: url('xmas-art/items/cloud-day/santa.svg'); }
+.cv-xmas.light .cvx-art[data-art='sleigh'], .cv-xmas[data-theme='light'] .cvx-art[data-art='sleigh'], .cvx-look-cloud-day .cvx-art[data-art='sleigh'] { background-image: url('xmas-art/items/cloud-day/sleigh.svg'); }
+.cv-xmas.light .cvx-art[data-art='bauble'], .cv-xmas[data-theme='light'] .cvx-art[data-art='bauble'], .cvx-look-cloud-day .cvx-art[data-art='bauble'] { background-image: url('xmas-art/items/cloud-day/bauble.svg'); }
+.cv-xmas.light .cvx-art[data-art='star'], .cv-xmas[data-theme='light'] .cvx-art[data-art='star'], .cvx-look-cloud-day .cvx-art[data-art='star'] { background-image: url('xmas-art/items/cloud-day/star.svg'); }
+.cv-xmas.light .cvx-art[data-art='snowman'], .cv-xmas[data-theme='light'] .cvx-art[data-art='snowman'], .cvx-look-cloud-day .cvx-art[data-art='snowman'] { background-image: url('xmas-art/items/cloud-day/snowman.svg'); }
+.cv-xmas.light .cvx-art[data-art='snowflake'], .cv-xmas[data-theme='light'] .cvx-art[data-art='snowflake'], .cvx-look-cloud-day .cvx-art[data-art='snowflake'] { background-image: url('xmas-art/items/cloud-day/snowflake.svg'); }
+.cv-xmas.light .cvx-art[data-art='bell'], .cv-xmas[data-theme='light'] .cvx-art[data-art='bell'], .cvx-look-cloud-day .cvx-art[data-art='bell'] { background-image: url('xmas-art/items/cloud-day/bell.svg'); }
+.cv-xmas.light .cvx-art[data-art='candy'], .cv-xmas[data-theme='light'] .cvx-art[data-art='candy'], .cvx-look-cloud-day .cvx-art[data-art='candy'] { background-image: url('xmas-art/items/cloud-day/candy.svg'); }
+.cv-xmas.light .cvx-art[data-art='stocking'], .cv-xmas[data-theme='light'] .cvx-art[data-art='stocking'], .cvx-look-cloud-day .cvx-art[data-art='stocking'] { background-image: url('xmas-art/items/cloud-day/stocking.svg'); }
+.cv-xmas.light .cvx-art[data-art='wreath'], .cv-xmas[data-theme='light'] .cvx-art[data-art='wreath'], .cvx-look-cloud-day .cvx-art[data-art='wreath'] { background-image: url('xmas-art/items/cloud-day/wreath.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='tree'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='tree'], .cvx-look-vice-night .cvx-art[data-art='tree'] { background-image: url('xmas-art/items/vice-night/tree.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='gift'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='gift'], .cvx-look-vice-night .cvx-art[data-art='gift'] { background-image: url('xmas-art/items/vice-night/gift.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='gifts'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='gifts'], .cvx-look-vice-night .cvx-art[data-art='gifts'] { background-image: url('xmas-art/items/vice-night/gifts.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='reindeer'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='reindeer'], .cvx-look-vice-night .cvx-art[data-art='reindeer'] { background-image: url('xmas-art/items/vice-night/reindeer.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='santa'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='santa'], .cvx-look-vice-night .cvx-art[data-art='santa'] { background-image: url('xmas-art/items/vice-night/santa.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='sleigh'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='sleigh'], .cvx-look-vice-night .cvx-art[data-art='sleigh'] { background-image: url('xmas-art/items/vice-night/sleigh.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='bauble'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='bauble'], .cvx-look-vice-night .cvx-art[data-art='bauble'] { background-image: url('xmas-art/items/vice-night/bauble.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='star'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='star'], .cvx-look-vice-night .cvx-art[data-art='star'] { background-image: url('xmas-art/items/vice-night/star.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='snowman'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='snowman'], .cvx-look-vice-night .cvx-art[data-art='snowman'] { background-image: url('xmas-art/items/vice-night/snowman.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='snowflake'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='snowflake'], .cvx-look-vice-night .cvx-art[data-art='snowflake'] { background-image: url('xmas-art/items/vice-night/snowflake.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='bell'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='bell'], .cvx-look-vice-night .cvx-art[data-art='bell'] { background-image: url('xmas-art/items/vice-night/bell.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='candy'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='candy'], .cvx-look-vice-night .cvx-art[data-art='candy'] { background-image: url('xmas-art/items/vice-night/candy.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='stocking'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='stocking'], .cvx-look-vice-night .cvx-art[data-art='stocking'] { background-image: url('xmas-art/items/vice-night/stocking.svg'); }
+.cv-xmas.vice-night .cvx-art[data-art='wreath'], .cv-xmas[data-theme='vice-night'] .cvx-art[data-art='wreath'], .cvx-look-vice-night .cvx-art[data-art='wreath'] { background-image: url('xmas-art/items/vice-night/wreath.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='tree'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='tree'], .cvx-look-vice-day .cvx-art[data-art='tree'] { background-image: url('xmas-art/items/vice-day/tree.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='gift'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='gift'], .cvx-look-vice-day .cvx-art[data-art='gift'] { background-image: url('xmas-art/items/vice-day/gift.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='gifts'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='gifts'], .cvx-look-vice-day .cvx-art[data-art='gifts'] { background-image: url('xmas-art/items/vice-day/gifts.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='reindeer'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='reindeer'], .cvx-look-vice-day .cvx-art[data-art='reindeer'] { background-image: url('xmas-art/items/vice-day/reindeer.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='santa'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='santa'], .cvx-look-vice-day .cvx-art[data-art='santa'] { background-image: url('xmas-art/items/vice-day/santa.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='sleigh'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='sleigh'], .cvx-look-vice-day .cvx-art[data-art='sleigh'] { background-image: url('xmas-art/items/vice-day/sleigh.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='bauble'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='bauble'], .cvx-look-vice-day .cvx-art[data-art='bauble'] { background-image: url('xmas-art/items/vice-day/bauble.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='star'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='star'], .cvx-look-vice-day .cvx-art[data-art='star'] { background-image: url('xmas-art/items/vice-day/star.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='snowman'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='snowman'], .cvx-look-vice-day .cvx-art[data-art='snowman'] { background-image: url('xmas-art/items/vice-day/snowman.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='snowflake'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='snowflake'], .cvx-look-vice-day .cvx-art[data-art='snowflake'] { background-image: url('xmas-art/items/vice-day/snowflake.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='bell'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='bell'], .cvx-look-vice-day .cvx-art[data-art='bell'] { background-image: url('xmas-art/items/vice-day/bell.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='candy'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='candy'], .cvx-look-vice-day .cvx-art[data-art='candy'] { background-image: url('xmas-art/items/vice-day/candy.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='stocking'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='stocking'], .cvx-look-vice-day .cvx-art[data-art='stocking'] { background-image: url('xmas-art/items/vice-day/stocking.svg'); }
+.cv-xmas.vice-day .cvx-art[data-art='wreath'], .cv-xmas[data-theme='vice-day'] .cvx-art[data-art='wreath'], .cvx-look-vice-day .cvx-art[data-art='wreath'] { background-image: url('xmas-art/items/vice-day/wreath.svg'); }

@@ -73,6 +73,10 @@ public final class Bypass {
     private static int port;
     private static String user, pass;
     private static volatile boolean active;
+    /** Наш VPN (Cloud/Vice VPN) уже везёт трафик Talk (uk.zjd.ourvpn, docs/OUR_VPN.md): свой обход не нужен. */
+    private static volatile boolean ourVpn;
+    private static String ourVpnWhy = "";
+    private static uk.zjd.ourvpn.OurVpnWatcher vpnWatcher;
     private static long connectingSince;
     private static long lastProbe;
     private static String lastError = "";
@@ -112,15 +116,53 @@ public final class Bypass {
             } catch (Throwable e) {
                 FileLog.e(e);
             }
-            final int mode = getMode();
-            if (mode == MODE_ALWAYS || (mode == MODE_AUTO && rememberedNeed())) {
-                enable("start");
-            } else if (ourProxyIsCurrent()) {
-                // the process was killed while the bypass was on: the saved proxy points at a dead local port
-                disableTelegramProxy();
-            }
-            ui.postDelayed(Bypass::tick, TICK_MS);
+            // наш VPN включён — обход не нужен: сначала спросить его (межпроцессный вызов — на фоне), потом решать
+            bg.post(() -> {
+                final uk.zjd.ourvpn.Policy.Verdict v = uk.zjd.ourvpn.OurVpn.check(ctx);
+                ui.post(() -> {
+                    ourVpn = !v.useInternal();
+                    ourVpnWhy = v.why;
+                    note("our vpn at start: " + v);
+                    final int mode = getMode();
+                    if (!ourVpn && (mode == MODE_ALWAYS || (mode == MODE_AUTO && rememberedNeed()))) {
+                        enable("start");
+                    } else if (ourProxyIsCurrent()) {
+                        // the process was killed while the bypass was on: the saved proxy points at a dead local port
+                        disableTelegramProxy();
+                    }
+                    vpnWatcher = new uk.zjd.ourvpn.OurVpnWatcher(ctx, verdict -> ui.post(() -> onOurVpn(verdict)));
+                    vpnWatcher.start();
+                    ui.postDelayed(Bypass::tick, TICK_MS);
+                });
+            });
         });
+    }
+
+    /**
+     * Наш VPN включили — обход выключается, Telegram идёт напрямую (через VPN); выключили или VPN чужой — обход
+     * возвращается по режиму: «всегда» — сразу, «авто» — как обычно, когда Telegram не дозвонится напрямую.
+     */
+    private static void onOurVpn(uk.zjd.ourvpn.Policy.Verdict v) {
+        final boolean on = !v.useInternal();
+        ourVpnWhy = v.why;
+        if (on == ourVpn) {
+            return;
+        }
+        ourVpn = on;
+        note("our vpn: " + v);
+        connectingSince = 0;
+        if (on) {
+            if (active) {
+                disable("our VPN is on");
+            }
+        } else if (getMode() == MODE_ALWAYS || (getMode() == MODE_AUTO && rememberedNeed())) {
+            enable("our VPN is off");
+        }
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+    }
+
+    public static boolean ourVpnOn() {
+        return ourVpn;
     }
 
     public static int getMode() {
@@ -174,6 +216,10 @@ public final class Bypass {
         final int mode = getMode();
         final String m = mode == MODE_ALWAYS ? Brand.t("всегда", "always") : mode == MODE_OFF ? Brand.t("выключен", "off") : Brand.t("авто", "auto");
         final String s = active ? Brand.t("сейчас через обход", "now via bypass") : Brand.t("сейчас напрямую", "now direct");
+        if (ourVpn) {
+            return Brand.t("Режим: ", "Mode: ") + m + " · " + Brand.t("включён наш VPN — Telegram идёт через него, обход не нужен",
+                    "our VPN is on — Telegram goes through it, no bypass needed");
+        }
         if (ctx != null && profileCount() == 0 && !Account.loggedIn(ctx)) {
             return Brand.t("Войдите в аккаунт " + Account.title(ctx) + " — обход входит в подписку", "Sign in to " + Account.title(ctx) + " — the bypass is part of the subscription");
         }
@@ -199,7 +245,7 @@ public final class Bypass {
             } else {
                 connectingSince = 0;
             }
-            if (mode == MODE_AUTO) {
+            if (mode == MODE_AUTO && !ourVpn) {
                 if (!active && connecting && !userProxyInUse() && now - connectingSince >= DIRECT_GRACE_MS
                         && profileCount() == 0 && mtprotoCount() == 0) {
                     offerLogin();   // nothing to bypass with until the sign-in to our account
@@ -223,7 +269,7 @@ public final class Bypass {
             if (SystemClock.elapsedRealtime() - lastRefresh > 6 * 3600_000L) {
                 bg.post(Bypass::refreshProfiles);
             }
-            if (active && (xray == null || !alive(xray)) && mode != MODE_OFF) {
+            if (active && !ourVpn && (xray == null || !alive(xray)) && mode != MODE_OFF) {
                 if (restarts < 20) {
                     restarts++;
                     bg.post(Bypass::startXraySafe);
@@ -327,6 +373,10 @@ public final class Bypass {
 
     public static void enable(String why) {
         if (ctx == null || userProxyInUse()) {
+            return;
+        }
+        if (ourVpn) {   // наш VPN уже везёт трафик: свой обход не включаем (вернётся, когда VPN выключат)
+            note("enable skipped (" + why + "): our VPN is on");
             return;
         }
         if (profileCount() == 0 && mtprotoCount() == 0) {   // nothing to bypass with: tick() offers the sign-in

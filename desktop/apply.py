@@ -7,6 +7,9 @@ Literal edits with checks (the script stops if upstream moved an anchor) + new f
 One build serves both lines: the line, the name and the api keys come from brand.json next to the executable
 (written by our installer), so CMake gets TDESKTOP_API_TEST only to pass its own check — config.h no longer uses it.
 Configure with: -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+Icons: builds made 10.12…15.01 get the holiday ones (desktop/overlay-xmas over overlay/: exe icon, window and tray art),
+the rest the usual ones; CV_ICONS=xmas|normal says it explicitly (the workflow's «icons» input, tools/gh_run.py fills it
+at dispatch). The installer pictures are chosen by tools/release-windows.sh. Rule: tools/cv_icon_season.py (design kit).
 """
 import os
 import re
@@ -46,6 +49,25 @@ class Src:
 
     def save(self):
         open(self.path, 'w', encoding='utf-8', newline='\n').write(self.text)
+
+
+def overlays(up):
+    """overlay/ over the checkout; in the holiday season (tools/cv_icon_season.py: CV_ICONS, else 10.12…15.01)
+    also overlay-xmas/ — the holiday icons under the usual names. Returns xmas | normal."""
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    from cv_icon_season import icon_season
+    season = icon_season()
+    for name in ('overlay', 'overlay-xmas') if season == 'xmas' else ('overlay',):
+        ov = os.path.join(HERE, name)
+        if not os.path.isdir(ov):
+            die(f'no {name}')
+        for dp, _, files in os.walk(ov):
+            for f in files:
+                src = os.path.join(dp, f)
+                dst = os.path.join(up, os.path.relpath(src, ov))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy2(src, dst)
+    return season
 
 
 def main():
@@ -243,7 +265,7 @@ def main():
 
     # ---- build files
     cm = Src(up, 'Telegram/CMakeLists.txt')
-    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n')
+    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n')
     # static Qt6Network: QDnsLookup needs the system's DNS library
     cm.text += '\nif (WIN32)\n    target_link_libraries(Telegram PRIVATE dnsapi)\nendif()\n'
     cm.save()
@@ -253,14 +275,12 @@ def main():
     rc.replace('VALUE "ProductName", "Telegram Desktop"', 'VALUE "ProductName", "Cloud Talk"')
     rc.save()
 
-    # ---- overlay: our sources and icons over Telegram's logo files
-    ov = os.path.join(HERE, 'overlay')
-    for dp, _, files in os.walk(ov):
-        for f in files:
-            src = os.path.join(dp, f)
-            dst = os.path.join(up, os.path.relpath(src, ov))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(src, dst)
+    # ---- overlay: our sources and icons over Telegram's logo files; in the holiday season the holiday icons on top
+    season = overlays(up)
+    try:
+        print(f'значки: {season}')
+    except UnicodeEncodeError:   # a Windows runner's pipe is cp1252
+        print(f'icons (znachki): {season}')
     print('applied')
 
 

@@ -2,7 +2,7 @@
 """Telegram's logo out of the app (Telegram API terms 2.4): the intro plane, the notification icon, launcher icons,
 the «Telegram» wordmark and the splash are replaced by ours, same names and pixel sizes.
 
-    python3 android/logos.py <Telegram-Android checkout>
+    python3 android/logos.py <Telegram-Android checkout> [icon 1024 px, default brand/cloud-1024.png]
 """
 import os
 import re
@@ -42,7 +42,10 @@ def cloud_silhouette(size, pad=0.12):
 
 
 def main():
+    global BIG
     up = sys.argv[1]
+    if len(sys.argv) > 2:
+        BIG = sys.argv[2]   # android/apply.py: brand/xmas/cloud-1024.png in the holiday season
     n = 0
     for module in ('TMessagesProj', 'TMessagesProj_AppStandalone'):
         res = os.path.join(up, module, 'src/main/res')

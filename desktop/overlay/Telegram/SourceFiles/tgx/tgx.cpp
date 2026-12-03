@@ -6,6 +6,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 
 #include "tgx/tgx_protect.h"
 #include "tgx/tgx_signin.h"
+#include "tgx/tgx_ourvpn.h"
 
 #include "base/call_delayed.h"
 #include "base/timer.h"
@@ -156,6 +157,7 @@ private:
 	Bypass() = default;
 
 	void tick();
+	void checkOurVpn(Fn<void()> then = nullptr);
 	void enable(const QString &why);
 	void disable(const QString &why);
 	bool startXray();
@@ -178,6 +180,10 @@ private:
 	int _port = 0;
 	bool _started = false;
 	bool _active = false;
+	// наш VPN (tgx_ourvpn.h) уже везёт трафик Telegram: свой обход не нужен
+	bool _ourVpn = false;
+	bool _vpnChecking = false;
+	QString _ourVpnWhy;
 	int _lastState = -1;
 	crl::time _connectingSince = 0;
 	crl::time _lastProbe = 0;
@@ -217,13 +223,16 @@ void Bypass::start() {
 	save();
 	addMtprotoFallbacks();
 	QObject::connect(qApp, &QCoreApplication::aboutToQuit, [=] { stopXray(); });
-	const auto key = u"need_until"_q;
-	const auto remembered = qint64(_state.value(key).toDouble()) > QDateTime::currentMSecsSinceEpoch();
-	if (_mode == BypassMode::Always || (_mode == BypassMode::Auto && remembered)) {
-		enable(u"start"_q);
-	} else if (ourProxyCurrent()) {
-		disable(u"stale local proxy from the last run"_q);
-	}
+	// наш VPN включён — обход не нужен: сначала спросить его (до 2 с, не на UI-потоке), потом решать
+	checkOurVpn([=] {
+		const auto key = u"need_until"_q;
+		const auto remembered = qint64(_state.value(key).toDouble()) > QDateTime::currentMSecsSinceEpoch();
+		if (!_ourVpn && (_mode == BypassMode::Always || (_mode == BypassMode::Auto && remembered))) {
+			enable(u"start"_q);
+		} else if (ourProxyCurrent()) {
+			disable(u"stale local proxy from the last run"_q);
+		}
+	});
 	_timer.setCallback([=] { tick(); });
 	_timer.callEach(2000);
 	updateStatus();
@@ -261,9 +270,45 @@ void Bypass::connectionState(int state) {
 	updateStatus();
 }
 
+// Наш VPN включили — обход выключается, Telegram идёт напрямую (через VPN); выключили или VPN чужой — обход
+// возвращается по режиму: «всегда» — сразу, «авто» — как обычно, когда Telegram не дозвонится напрямую.
+void Bypass::checkOurVpn(Fn<void()> then) {
+	if (_vpnChecking) {
+		return;
+	}
+	_vpnChecking = true;
+	crl::async([=] {
+		const auto state = CheckOurVpn();
+		crl::on_main([=] {
+			_vpnChecking = false;
+			_ourVpnWhy = state.why;
+			if (state.ours != _ourVpn) {
+				_ourVpn = state.ours;
+				note(u"our vpn: %1 (%2)"_q.arg(state.ours ? u"on"_q : u"off"_q).arg(state.why));
+				_connectingSince = 0;
+				if (!then) {
+					if (_ourVpn && _active) {
+						disable(u"our VPN is on"_q);
+					} else if (!_ourVpn) {
+						const auto remembered = qint64(_state.value(u"need_until"_q).toDouble()) > QDateTime::currentMSecsSinceEpoch();
+						if (_mode == BypassMode::Always || (_mode == BypassMode::Auto && remembered)) {
+							enable(u"our VPN is off"_q);
+						}
+					}
+				}
+				updateStatus();
+			}
+			if (then) {
+				then();
+			}
+		});
+	});
+}
+
 void Bypass::tick() {
 	const auto now = crl::now();
-	if (_mode == BypassMode::Auto) {
+	checkOurVpn();
+	if (_mode == BypassMode::Auto && !_ourVpn) {
 		if (!_active
 			&& _connectingSince
 			&& !userProxyInUse()
@@ -299,7 +344,7 @@ void Bypass::tick() {
 			});
 		}
 	}
-	if (_active && _mode != BypassMode::Off && (!_xray || _xray->state() == QProcess::NotRunning) && _restarts < 20) {
+	if (_active && !_ourVpn && _mode != BypassMode::Off && (!_xray || _xray->state() == QProcess::NotRunning) && _restarts < 20) {
 		++_restarts;
 		if (startXray()) {
 			useTelegramProxy(localProxy());
@@ -385,6 +430,9 @@ void Bypass::addMtprotoFallbacks() {
 
 void Bypass::enable(const QString &why) {
 	if (userProxyInUse()) {
+		return;
+	} else if (_ourVpn) { // наш VPN уже везёт трафик: обход не включаем (вернётся, когда VPN выключат)
+		note(u"enable skipped (%1): our VPN is on"_q.arg(why));
 		return;
 	} else if (!hasServers()) {
 		if (ourProxyCurrent()) {
@@ -614,7 +662,9 @@ void Bypass::updateStatus() {
 		: (_mode == BypassMode::Off)
 		? T("выключен", "off")
 		: T("авто", "auto");
-	_status = m + u" · "_q + (_active
+	_status = m + u" · "_q + (_ourVpn
+		? T("включён наш VPN — Telegram идёт через него, обход не нужен", "our VPN is on — Telegram goes through it, no bypass needed")
+		: _active
 		? T("сейчас через обход", "now via bypass")
 		: T("сейчас напрямую", "now direct"));
 }

@@ -17,8 +17,13 @@ RequestExecutionLevel admin
 !define CI_RUNVALUE "CloudTalk"
 !define CI_RUNARGS "-autostart"
 !define CI_REGKEY "Software\CloudTalk"
-!define CI_ASSETS "${__FILEDIR__}\assets"
-!define CI_ASSETS_VICE "${__FILEDIR__}\assets-vice"
+; картинки установщика; в праздничный сезон tools/release-windows.sh передаёт -DCI_ASSETS=…\xmas\assets и …\xmas\assets-vice
+!ifndef CI_ASSETS
+  !define CI_ASSETS "${__FILEDIR__}\assets"
+!endif
+!ifndef CI_ASSETS_VICE
+  !define CI_ASSETS_VICE "${__FILEDIR__}\assets-vice"
+!endif
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudTalk"
 !include "FileFunc.nsh"
 !include "${__FILEDIR__}\cloudinstaller.nsh"
