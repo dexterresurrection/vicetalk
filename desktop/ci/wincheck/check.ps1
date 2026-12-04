@@ -215,6 +215,29 @@ function check-signin($dir, $line, $service) {
   Remove-NetFirewallRule -DisplayName 'talk-block-signin' -ErrorAction SilentlyContinue
 }
 
+# ---------- New Year theme (owner's rule 03.12.2026): both icon sets are installed; the holiday on → the person's own
+# shortcut to the exe takes the holiday .ico, back to a usual theme → the usual one (window and taskbar: screenshots)
+function check-xmas($dir, $key, $name) {
+  foreach ($k in 'cloud','cloud-xmas','vice','vice-xmas') { if (Test-Path "$dir\icons\$k.ico") { ok "${name}: icons\$k.ico installed" } else { bad "${name}: no icons\$k.ico" } }
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+  $lnk = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\CI Talk.lnk"
+  $ws = New-Object -ComObject WScript.Shell
+  $s = $ws.CreateShortcut($lnk); $s.TargetPath = "$dir\CloudTalk.exe"; $s.Save()
+  New-Item -ItemType Directory -Force $tgx | Out-Null
+  foreach ($step in @(@{ json = '{"xmas":true}'; want = "$key-xmas" }, @{ json = "{`"xmas`":false,`"shortcuts`":`"$key-xmas`"}"; want = $key })) {
+    $step.json | Out-File "$tgx\theme.json" -Encoding ascii
+    $p = start-talk "$dir\CloudTalk.exe"
+    Start-Sleep 15
+    shot "$($name -replace ' ', '')-theme-$($step.want)"
+    Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+    $icon = $ws.CreateShortcut($lnk).IconLocation
+    if ($icon -eq "$dir\icons\$($step.want).ico,0") { ok "${name}: the person's shortcut has the $($step.want) icon" } else { bad "${name}: shortcut icon '$icon', want $($step.want)" }
+    $j = Get-Content "$tgx\theme.json" -Raw
+    if ($j -match "`"shortcuts`":`"$($step.want)`"") { ok "${name}: theme.json remembers $($step.want)" } else { bad "${name}: theme.json $j" }
+  }
+  Remove-Item $lnk, "$tgx\theme.json" -ErrorAction SilentlyContinue
+}
+
 # ---------- Cloud
 if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
   Start-Process "$env:TEMP\CloudTalk-Setup.exe" -ArgumentList '/S' -Wait
@@ -224,6 +247,7 @@ if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
   if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Cloud Talk.lnk") { ok 'Cloud: Start menu shortcut' } else { note 'Cloud: no Start menu shortcut in ProgramData' }
   run-line $dir 'cloud' 'Cloud Talk'
   check-signin $dir 'cloud' 'cloud'
+  check-xmas $dir 'cloud' 'Cloud Talk'
 }
 # ---------- in-app update: an older version of the client (talk.json 0.0.9) downloads this installer and restarts itself
 if ($dir -and (Test-Path "$dir\CloudTalk.exe")) {
@@ -295,12 +319,14 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   if ($t -match 'not readable on this Windows account' -and $t -notmatch 'profiles from the account') { ok 'an unreadable session is just a sign-out' } else { bad 'an unreadable session' }
   check-signin $vdir 'vice' 'vice'
   check-signin $vdir 'vice' 'cloud'
+  check-xmas $vdir 'vice' 'Vice Talk'
   foreach ($x in 'cloud','vice') {
     if ((cab-count $x ' 401|refused') -eq 0) { ok "no token and no code of the other account ever reached the $x cabinet" } else { bad "$x cabinet: $(cab-count $x ' 401|refused') foreign tokens or codes" }
   }
   Start-Process "$vdir\uninstall.exe" -ArgumentList '/S' -Wait
   Start-Sleep 3
   if (-not (Test-Path "$vdir\CloudTalk.exe")) { ok 'uninstall /S removed the program' } else { bad 'uninstall left the program' }
+  if (-not (Test-Path "$vdir\icons")) { ok 'uninstall /S removed the icons folder' } else { bad 'uninstall left the icons folder' }
   if (Test-Path "$env:APPDATA\Cloud Talk") { ok 'uninstall kept the user data folder' } else { note 'no user data folder after uninstall' }
 }
 Copy-Item C:\xrsrv\access.log "$R\server-access.log" -ErrorAction SilentlyContinue

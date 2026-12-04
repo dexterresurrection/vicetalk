@@ -7,6 +7,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include "tgx/tgx_protect.h"
 #include "tgx/tgx_signin.h"
 #include "tgx/tgx_ourvpn.h"
+#include "tgx/tgx_shortcuts.h"
 
 #include "base/call_delayed.h"
 #include "base/timer.h"
@@ -18,7 +19,9 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/single_choice_box.h"
 #include "ui/style/style_core.h"
+#include "tray.h"
 #include "window/main_window.h"
+#include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 #include "settings.h"
 
@@ -35,6 +38,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include <QtCore/QRegularExpression>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
+#include <QtGui/QImage>
 #include <QtGui/QPainter>
 #include <QtGui/QPixmap>
 #include <QtNetwork/QHostAddress>
@@ -51,7 +55,9 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 
 #include <rpl/variable.h>
 
+#include <array>
 #include <optional>
+#include <thread>
 
 namespace Tgx {
 namespace {
@@ -1182,7 +1188,9 @@ void PaintIntroLogo(QPainter &p, int left, int top, int width) {
 	const auto size = style::ConvertScale(112);
 	const auto ratio = style::DevicePixelRatio();
 	static auto cached = QPixmap();
-	if (cached.width() != size * ratio) {
+	static auto cachedKey = QString();
+	if (cached.width() != size * ratio || cachedKey != IconKey()) {
+		cachedKey = IconKey();
 		auto image = Window::LogoNoMargin().scaled(
 			size * ratio,
 			size * ratio,
@@ -1217,10 +1225,13 @@ const char *AppNameValue::data() const {
 
 namespace {
 void SignInForChecks();
+void SyncShortcutIcons();
 } // namespace
 
 void Start() {
 	Bypass::Instance().start();
+	// the person's shortcuts follow the New Year theme (also after an update or a change of the line)
+	base::call_delayed(5000, qApp, [] { SyncShortcutIcons(); });
 	Account::Instance().load();
 	base::call_delayed(15000, qApp, [] { CheckUpdates(); });
 	base::call_delayed(14000, qApp, [] { SignInForChecks(); });
@@ -1501,7 +1512,151 @@ QString AppsTitle() {
 }
 
 void OpenApps() {
-	File::OpenUrl(u"https://cabinet.zjd.uk/app/"_q);
+	// the apps of the line on our site; it follows the app's look: ?cv_theme= and ?cv_season=xmas|none (New Year theme)
+	const auto night = Window::Theme::IsNightMode();
+	const auto theme = IsVice()
+		? (night ? u"vice-night"_q : u"vice-day"_q)
+		: (night ? u"dark"_q : u"light"_q);
+	const auto site = IsVice() ? u"https://vice.0nn.us/"_q : u"https://cloudvpn.zjd.uk/"_q;
+	File::OpenUrl(QString(site
+		+ u"?cv_theme="_q + theme
+		+ u"&cv_season="_q + (Festive() ? u"xmas"_q : u"none"_q)
+		+ u"#apps"_q));
+}
+
+namespace {
+
+// New Year themes: the holiday flag next to the person's theme (tdata/tgx/theme.json), never changed by itself
+struct ThemeState {
+	bool loaded = false;
+	rpl::variable<bool> festive = false;
+};
+
+ThemeState &Themes() {
+	static auto result = ThemeState();
+	return result;
+}
+
+QString ThemeFile() {
+	return StateDir() + u"theme.json"_q;
+}
+
+void LoadThemeState() {
+	auto &state = Themes();
+	if (state.loaded || cWorkingDir().isEmpty()) {
+		return; // before the data folder is known: the usual set
+	}
+	state.loaded = true;
+	state.festive = ReadJson(ThemeFile()).value(u"xmas"_q).toBool(false);
+}
+
+// The person's own shortcuts to this exe (Start menu, desktop, pinned to the taskbar) get the .ico of the set from the
+// installer's icons folder; the shortcuts the installer made for all users stay as they are (no rights to change them).
+void SyncShortcutIcons() {
+#ifdef Q_OS_WIN
+	const auto key = IconKey();
+	auto json = ReadJson(ThemeFile());
+	const auto applied = json.value(u"shortcuts"_q).toString(
+		IsVice() ? u"vice"_q : u"cloud"_q); // a fresh install: the usual icon of the line
+	if (applied == key) {
+		return;
+	}
+	const auto ico = QString(ExeDir() + u"icons/"_q + key + u".ico"_q);
+	if (!QFileInfo::exists(ico)) {
+		return;
+	}
+	json.insert(u"shortcuts"_q, key);
+	WriteJson(ThemeFile(), json);
+	std::thread([path = QDir::toNativeSeparators(ico)] {
+		UpdateShortcutIcons(path);
+	}).detach();
+#endif // Q_OS_WIN
+}
+
+// The window, its taskbar button and the tray take the icon of the set at once (Qt's application icon, then
+// Telegram's own WM_SETICON with the unread counter, both drawn from Window::Logo()).
+void RefreshIcons() {
+	if (!Core::IsAppLaunched()) {
+		return;
+	}
+	Core::App().refreshApplicationIcon();
+	Core::App().enumerateWindows([](not_null<Window::Controller*> window) {
+		Window::MainWindow *widget = window->widget().get();
+		widget->updateWindowIcon();
+	});
+	Core::App().tray().updateIconCounters();
+	SyncShortcutIcons();
+}
+
+} // namespace
+
+bool Festive() {
+	LoadThemeState();
+	return Themes().festive.current();
+}
+
+void SetFestive(bool festive) {
+	LoadThemeState();
+	auto &state = Themes();
+	if (state.festive.current() == festive) {
+		return;
+	}
+	state.festive = festive;
+	auto json = ReadJson(ThemeFile());
+	json.insert(u"xmas"_q, festive);
+	WriteJson(ThemeFile(), json);
+	RefreshIcons();
+}
+
+QString XmasThemeName(bool night) {
+	const auto name = IsVice()
+		? (night
+			? T("Vice: новогодняя ночь", "Vice: New Year night")
+			: T("Vice: новогодний день", "Vice: New Year day"))
+		: (night
+			? T("Новогодняя ночь", "New Year night")
+			: T("Новогодний день", "New Year day"));
+	return QString(QString::fromUtf8("\xF0\x9F\x8E\x84 ") + name);
+}
+
+rpl::producer<QString> XmasThemeMark(bool night) {
+	LoadThemeState();
+	return rpl::combine(
+		Themes().festive.value(),
+		Window::Theme::IsNightModeValue()
+	) | rpl::map([=](bool festive, bool nightMode) {
+		return (festive && nightMode == night)
+			? QString::fromUtf8("\xE2\x9C\x93")
+			: QString();
+	});
+}
+
+QString IconKey() {
+	return QString((IsVice() ? u"vice"_q : u"cloud"_q)
+		+ (Festive() ? u"-xmas"_q : QString()));
+}
+
+const QImage &LogoImage(bool noMargin) {
+	struct Cached {
+		QString key;
+		QImage image;
+	};
+	static auto cache = std::array<Cached, 2>();
+	auto &entry = cache[noMargin ? 1 : 0];
+	const auto key = IconKey();
+	if (entry.key != key || entry.image.isNull()) {
+		entry.key = key;
+		// qrc (desktop/apply.py): cloud = Telegram's logo_256 files replaced by ours, the rest tgx_<set>_256
+		auto base = u"logo_256"_q;
+		if (key != u"cloud"_q) {
+			base = QString(u"tgx_"_q + QString(key).replace(u'-', u'_') + u"_256"_q);
+		}
+		const auto path = QString(u":/gui/art/"_q
+			+ base
+			+ (noMargin ? u"_no_margin.png"_q : u".png"_q));
+		entry.image = QImage(path);
+	}
+	return entry.image;
 }
 
 } // namespace Tgx

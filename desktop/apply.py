@@ -7,9 +7,10 @@ Literal edits with checks (the script stops if upstream moved an anchor) + new f
 One build serves both lines: the line, the name and the api keys come from brand.json next to the executable
 (written by our installer), so CMake gets TDESKTOP_API_TEST only to pass its own check — config.h no longer uses it.
 Configure with: -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
-Icons: builds made 10.12…15.01 get the holiday ones (desktop/overlay-xmas over overlay/: exe icon, window and tray art),
-the rest the usual ones; CV_ICONS=xmas|normal says it explicitly (the workflow's «icons» input, tools/gh_run.py fills it
-at dispatch). The installer pictures are chosen by tools/release-windows.sh. Rule: tools/cv_icon_season.py (design kit).
+Icons (owner's rule 03.12.2026, design kit XMAS.md «Праздник — темы на выбор, значок по теме»): one build carries both
+sets — usual and New Year, both lines (qrc art/logo_256*, tgx_vice_256*, tgx_cloud_xmas_256*, tgx_vice_xmas_256*);
+the app picks the set at run time by the person's theme (Settings → Chat settings → Themes has the New Year entries):
+window, taskbar, tray, the person's own shortcuts (icons/*.ico next to the exe, from the installer). No dates anywhere.
 """
 import os
 import re
@@ -52,22 +53,16 @@ class Src:
 
 
 def overlays(up):
-    """overlay/ over the checkout; in the holiday season (tools/cv_icon_season.py: CV_ICONS, else 10.12…15.01)
-    also overlay-xmas/ — the holiday icons under the usual names. Returns xmas | normal."""
-    sys.path.insert(0, os.path.join(ROOT, 'tools'))
-    from cv_icon_season import icon_season
-    season = icon_season()
-    for name in ('overlay', 'overlay-xmas') if season == 'xmas' else ('overlay',):
-        ov = os.path.join(HERE, name)
-        if not os.path.isdir(ov):
-            die(f'no {name}')
-        for dp, _, files in os.walk(ov):
-            for f in files:
-                src = os.path.join(dp, f)
-                dst = os.path.join(up, os.path.relpath(src, ov))
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
-    return season
+    """overlay/ over the checkout: our sources, both icon sets, Telegram's logo files replaced by ours."""
+    ov = os.path.join(HERE, 'overlay')
+    if not os.path.isdir(ov):
+        die('no overlay')
+    for dp, _, files in os.walk(ov):
+        for f in files:
+            src = os.path.join(dp, f)
+            dst = os.path.join(up, os.path.relpath(src, ov))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
 
 
 def main():
@@ -107,16 +102,75 @@ def main():
     mw.replace('setTitle((user.isEmpty() ? u"Telegram"_q : user) + added + suffix);',
                'setTitle((user.isEmpty() ? Tgx::GetBrand().name : user) + added + suffix);')
     mw.replace('#include "window/main_window.h"\n', '#include "window/main_window.h"\n\n#include "tgx/tgx.h"\n')
-    for name in ('logo_256.png', 'logo_256_no_margin.png'):
-        mw.replace(f'QImage(u":/gui/art/{name}"_q);',
-                   f'QImage(Tgx::IsVice() ? u":/gui/art/{name.replace("logo", "tgx_vice")}"_q : u":/gui/art/{name}"_q);')
+    # the window / taskbar / tray / notification logo: the icon set of the person's theme (Tgx::IconKey), not a constant
+    for name, no_margin in (('logo_256.png', 'false'), ('logo_256_no_margin.png', 'true')):
+        mw.replace(f'\tstatic const auto result = QImage(u":/gui/art/{name}"_q);\n\treturn result;\n',
+                   f'\treturn Tgx::LogoImage({no_margin}); // cloud | cloud-xmas | vice | vice-xmas by the theme (Cloud Talk)\n')
     mw.save()
     qrc = Src(up, 'Telegram/Resources/qrc/telegram/telegram.qrc')
+    sets = ''.join(f'    <file alias="art/{f}">../../art/{f}</file>\n'
+                   for s in ('vice', 'cloud_xmas', 'vice_xmas') for f in (f'tgx_{s}_256.png', f'tgx_{s}_256_no_margin.png'))
     qrc.replace('    <file alias="art/logo_256.png">../../art/logo_256.png</file>\n',
-                '    <file alias="art/logo_256.png">../../art/logo_256.png</file>\n'
-                '    <file alias="art/tgx_vice_256.png">../../art/tgx_vice_256.png</file>\n'
-                '    <file alias="art/tgx_vice_256_no_margin.png">../../art/tgx_vice_256_no_margin.png</file>\n')
+                '    <file alias="art/logo_256.png">../../art/logo_256.png</file>\n' + sets)
     qrc.save()
+    # Windows taskbar and tray: the scaled logos are cached per size — dropped when the set changes
+    tw = Src(up, S + 'platform/win/tray_win.cpp')
+    tw.replace('#include "platform/win/tray_win.h"\n', '#include "platform/win/tray_win.h"\n\n#include "tgx/tgx.h"\n')
+    tw.replace('\tstatic auto ScaledLogoLight = base::flat_map<int, QImage>();\n\n\tconst auto darkMode = IsDarkTaskbar();\n',
+               '''\tstatic auto ScaledLogoLight = base::flat_map<int, QImage>();
+	static auto ScaledLogoKey = QString();
+	if (ScaledLogoKey != Tgx::IconKey()) { // Cloud Talk: the icon set follows the theme
+		ScaledLogoKey = Tgx::IconKey();
+		ScaledLogo.clear();
+		ScaledLogoNoMargin.clear();
+	}
+
+	const auto darkMode = IsDarkTaskbar();
+''')
+    tw.save()
+    # Settings → Chat settings → Themes (and the intro's settings): the New Year entries under the usual themes
+    sc = Src(up, S + 'settings/sections/settings_chat.cpp')
+    sc.replace('#include "settings/sections/settings_chat.h"\n', '#include "settings/sections/settings_chat.h"\n\n#include "tgx/tgx.h"\n')
+    sc.replace('''			Qt::KeyboardModifiers modifiers) {
+		apply(scheme);
+	};
+''', '''			Qt::KeyboardModifiers modifiers) {
+		Tgx::SetFestive(false); // a usual theme: the holiday off (Cloud Talk)
+		apply(scheme);
+	};
+''')
+    sc.replace('''		apply(*scheme);
+	}, container->lifetime());
+
+	Ui::AddSkip(container);
+}
+
+void SetupThemeOptions(''', '''		apply(*scheme);
+	}, container->lifetime());
+
+	// Cloud Talk: New Year themes = Night (tinted) / Day classic + the holiday (the icon set of the app follows)
+	for (const auto night : { true, false }) {
+		const auto xmas = AddButtonWithLabel(
+			container,
+			rpl::single(Tgx::XmasThemeName(night)),
+			Tgx::XmasThemeMark(night),
+			st::settingsButtonNoIcon);
+		xmas->addClickHandler([=] {
+			const auto type = night ? Type::Night : Type::Default;
+			const auto scheme = ranges::find(kSchemesList, type, &Scheme::type);
+			if (scheme == end(kSchemesList)) {
+				return;
+			}
+			Tgx::SetFestive(true);
+			apply(*scheme);
+		});
+	}
+
+	Ui::AddSkip(container);
+}
+
+void SetupThemeOptions(''')
+    sc.save()
     # the user's data is always in AppData: upstream keeps it next to the exe when that folder is writable (an
     # administrator's Program Files), and the installer would remove it
     lg = Src(up, S + 'logs.cpp')
@@ -265,7 +319,7 @@ def main():
 
     # ---- build files
     cm = Src(up, 'Telegram/CMakeLists.txt')
-    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n')
+    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n    tgx/tgx_shortcuts.cpp\n    tgx/tgx_shortcuts.h\n')
     # static Qt6Network: QDnsLookup needs the system's DNS library
     cm.text += '\nif (WIN32)\n    target_link_libraries(Telegram PRIVATE dnsapi)\nendif()\n'
     cm.save()
@@ -275,12 +329,9 @@ def main():
     rc.replace('VALUE "ProductName", "Telegram Desktop"', 'VALUE "ProductName", "Cloud Talk"')
     rc.save()
 
-    # ---- overlay: our sources and icons over Telegram's logo files; in the holiday season the holiday icons on top
-    season = overlays(up)
-    try:
-        print(f'значки: {season}')
-    except UnicodeEncodeError:   # a Windows runner's pipe is cp1252
-        print(f'icons (znachki): {season}')
+    # ---- overlay: our sources and both icon sets over Telegram's logo files
+    overlays(up)
+    print('icons: both sets (usual and New Year), chosen by the theme at run time')
     print('applied')
 
 

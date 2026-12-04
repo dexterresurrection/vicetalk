@@ -4,7 +4,9 @@
 # repository's code; no signing keys there (signing here, tools/release-android.sh); GitHub only through the account's
 # own server. Layout: the committed tree (git archive HEAD) without .github, native/lib/<abi>/*.so —
 # Telegram's native libraries built earlier from the pinned sources (NATIVE, default /root/ci-mirrors/talk-native),
-# .github/workflows/build.yml = tools/ci/android-mirror.yml (Android only; no emulators on GitHub).
+# .github/workflows/build.yml = tools/ci/android-mirror.yml (Android; no emulators on GitHub); Windows: the repository's own
+# tgx-desktop-win(-build).yml with .github/actions, quick checks tgx-desktop-linux-check.yml / tgx-win-syntax.yml and the
+# installer check on a Windows runner tgx-win-check.yml (not an emulator).
 #   tools/ci-mirror.sh <git repo dir>      (everything but .git is replaced)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,12 +17,16 @@ NATIVE=${NATIVE:-/root/ci-mirrors/talk-native}
 [ -z "$(git status --porcelain)" ] || echo "WARNING: uncommitted changes — the mirror gets HEAD"
 find "$dst" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 git archive HEAD | tar -x -C "$dst"
-rm -rf "$dst/.github" && mkdir -p "$dst/.github/workflows" "$dst/native"
+rm -rf "$dst/.github/workflows" && mkdir -p "$dst/.github/workflows" "$dst/native"
 cp tools/ci/android-mirror.yml "$dst/.github/workflows/build.yml"
+for wf in tgx-desktop-win.yml tgx-desktop-win-build.yml tgx-win-syntax.yml tgx-win-check.yml tgx-desktop-linux-check.yml; do
+  git show "HEAD:.github/workflows/$wf" > "$dst/.github/workflows/$wf"
+done
 cp -r "$NATIVE/lib" "$dst/native/"
 {
   echo "vicetalk: $(git branch --show-current) $(git rev-parse --short HEAD), version $(cat VERSION), build $(cat android/BUILD)"
   echo "native/lib: Telegram 13.2.2 native libraries, native job of tgx-android.yml (run 44854937850, dexterresurrection/vicetalk)"
+  echo "desktop: Telegram Desktop \$TD_TAG of the workflows + desktop/apply.py; libraries by tgx-desktop-win.yml (run id in desktop/ci/libs-run-id.txt)"
 } > "$dst/SOURCES.txt"
 cat "$dst/SOURCES.txt"
 bad=$(python3 -I /root/vpn222/gh-android/scan_secrets.py "$dst" 2>&1 | grep '^НАХОДКА' | grep -Ev '\.(go|kts|java|gradle):[0-9]+: пароль в настройках$' || true)

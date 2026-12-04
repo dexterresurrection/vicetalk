@@ -2,8 +2,7 @@
 """Run a workflow of the public repository github.com/dexterresurrection/vicetalk (workflow_dispatch on main)
 and fetch its artifacts:   tools/gh_run.py <workflow.yml> <out dir> [--wait-min 600] [--input key=value …]
 Publish the tree first (tools/publish_public.sh). Token: /root/chihua.txt, only in the Authorization header.
-Workflows with the «icons» input (the builds: android/apply.py, desktop/apply.py) get it here, at dispatch: xmas in
-10.12…15.01, else normal; CV_ICONS=xmas|normal (or --input icons=…) says it explicitly (tools/cv_icon_season.py)."""
+Every build carries both icon sets (usual and New Year); the app picks one by the person's theme — no «icons» input."""
 import datetime
 import io
 import os
@@ -13,7 +12,6 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ci_run  # noqa: E402
-from cv_icon_season import icon_season  # noqa: E402
 
 ci_run.REPO = 'dexterresurrection/vicetalk'
 api = ci_run.api
@@ -26,10 +24,6 @@ def main():
     wf, out = a[0], a[1]
     wait_min = int(a[a.index('--wait-min') + 1]) if '--wait-min' in a else 600
     inputs = dict(x.split('=', 1) for x in [a[i + 1] for i, v in enumerate(a) if v == '--input'])
-    wf_text = open(os.path.join(ci_run.HERE, '.github', 'workflows', wf), encoding='utf-8').read()
-    if 'CV_ICONS: ${{ inputs.icons }}' in wf_text:
-        inputs.setdefault('icons', icon_season())   # chosen now, on our side, not by the runner's date
-        print('значки:', inputs['icons'], flush=True)
     since = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=5)
     body = {'ref': 'main'}
     if inputs:

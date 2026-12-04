@@ -6,13 +6,7 @@ name: talk-desktop-win
 # A later run can reuse them: set LIBS_RUN_ID to that run's id (artifact libs).
 on:
   workflow_dispatch:
-    inputs:
-      icons:
-        description: "Значки: xmas | normal; пусто — по дате на раннере (tools/gh_run.py ставит по дате запуска)"
-        required: false
-        default: ""
 env:
-  CV_ICONS: ${{ inputs.icons }}   # праздничные или обычные значки (android/apply.py, desktop/apply.py)
   TD_TAG: v7.4.4
   XRAY: v26.11.9
   SDK: 10.0.26100.0

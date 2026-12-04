@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Icons from the design kit (/root/cloudvpn-design) into this repository under our resource names.
     python3 tools/import_icons.py [kit dir]
-    python3 tools/import_icons.py --xmas [kit dir]   holiday set (builds 10.12…15.01, see xmas_main)
+    python3 tools/import_icons.py --xmas [kit dir]   New Year set next to the usual one (see xmas_main)
 Cloud: appicon/cloudtalk (or the earlier appicon/cloudgram); Vice: appicon/vice/vice-talk. Writes:
   android/overlay/TMessagesProj/src/main/res/{mipmap-*/tgx_ic_{cloud,vice}*.png, mipmap-anydpi-v26/*.xml, drawable/…}
   desktop/overlay/Telegram/Resources/art/icon*.png, icon256.ico, logo_256*.png, icon_round512@2x.png (Cloud look)
@@ -108,55 +108,35 @@ def installer(cloud, vice, out, out_vice):
                     'Cloud Talk', 'неофициальный клиент Telegram', out], check=True)
 
 
-# holiday set: the same files under the same names in separate folders; android/apply.py and desktop/apply.py put them
-# over the usual ones in builds made 10.12…15.01 (or CV_ICONS=xmas), tools/release-windows.sh takes the installer ones
-XRES = f'{ROOT}/android/overlay-xmas/TMessagesProj/src/main/res'
-XART = f'{ROOT}/desktop/overlay-xmas/Telegram/Resources/art'
-XINST = f'{ROOT}/desktop/installer/xmas'
-XBRAND = f'{ROOT}/brand/xmas'
+# New Year set (owner's rule 03.12.2026: the holiday is a theme the person picks, the icon follows the theme at run time,
+# one build carries both sets): the holiday icons go next to the usual ones under their own names —
+# Android tgx_ic_cloud_xmas* / tgx_ic_vice_xmas* (launcher aliases DefaultIconXmas / ViceIconXmas), desktop
+# art/tgx_cloud_xmas_256*.png / tgx_vice_xmas_256*.png (qrc, Tgx::LogoImage), the installer's icons/*.ico (all four sets,
+# the design kit's tools/cv_icon_sets.py) for the person's shortcuts.
+ART = f'{ROOT}/desktop/overlay/Telegram/Resources/art'
 
 
 def xmas_main():
-    """--xmas: appicon/cloudgram-xmas and appicon/vice-xmas/vice-talk → android/overlay-xmas, desktop/overlay-xmas,
-    desktop/installer/xmas/assets{,-vice}, brand/xmas/cloud-1024.png (android/logos.py). Files equal to the usual ones
-    are left out (the holiday folders only go over the usual ones)."""
+    """--xmas: appicon/cloudgram-xmas and appicon/vice-xmas/vice-talk → desktop art and installer icons (above)."""
     cloud, vice = f'{CLOUD}-xmas', f'{KIT}/appicon/vice-xmas/vice-talk'
-    for d in (XRES, XART, XINST, XBRAND):
-        shutil.rmtree(d, ignore_errors=True)
-    android(cloud, 'tgx_ic_cloud', XRES)
-    android(vice, 'tgx_ic_vice', XRES)
-    os.makedirs(f'{XRES}/drawable-nodpi', exist_ok=True)
-    Image.open(f'{cloud}/png/{CPFX}-1024.png').convert('RGBA').resize((512, 512), Image.LANCZOS).save(f'{XRES}/drawable-nodpi/tgx_logo_cloud.png')
-    Image.open(f'{vice}/png/vice-talk-1024.png').convert('RGBA').resize((512, 512), Image.LANCZOS).save(f'{XRES}/drawable-nodpi/tgx_logo_vice.png')
-    cp(f'{cloud}/png/{CPFX}-1024.png', f'{XBRAND}/cloud-1024.png')
-    desktop_art(cloud, XART)
-    # the Vice window icon (tgx_vice_256*, desktop/apply.py): the 256 icon and the 1024 one without its outer margin
-    # (the usual one is cut to its frame; here the square around everything drawn, so the snow above the frame stays)
-    cp(f'{vice}/png/vice-talk-256.png', f'{XART}/tgx_vice_256.png')
+    # Android: tgx_ic_cloud_xmas* / tgx_ic_vice_xmas* are in android/overlay since 0.1.2 (1daacd6: the layers equal to the
+    # usual ones are shared, the adaptive xml points at them); android(cloud, 'tgx_ic_cloud_xmas') would write a full copy
+    big = Image.open(f'{cloud}/png/{CPFX}-1024.png').convert('RGBA').resize((256, 256), Image.LANCZOS)
+    big.save(f'{ART}/tgx_cloud_xmas_256.png')
+    big.save(f'{ART}/tgx_cloud_xmas_256_no_margin.png')
+    # the Vice window icon: the 256 icon and the 1024 one without its outer margin (the square around everything drawn,
+    # so the snow above the frame stays)
+    cp(f'{vice}/png/vice-talk-256.png', f'{ART}/tgx_vice_xmas_256.png')
     big = Image.open(f'{vice}/png/vice-talk-1024.png').convert('RGBA')
     x0, y0, x1, y1 = big.getchannel('A').getbbox()
     side = max(x1 - x0, y1 - y0)
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     big.crop((cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)).resize((256, 256), Image.LANCZOS).save(
-        f'{XART}/tgx_vice_256_no_margin.png')
-    installer(cloud, vice, f'{XINST}/assets', f'{XINST}/assets-vice')
-    usual = {XRES: RES, XART: f'{ROOT}/desktop/overlay/Telegram/Resources/art',
-             f'{XINST}/assets': f'{ROOT}/desktop/installer/assets', f'{XINST}/assets-vice': f'{ROOT}/desktop/installer/assets-vice'}
-    same = 0
-    for xd, nd in usual.items():
-        for dp, _, files in os.walk(xd):
-            for f in files:
-                p = os.path.join(dp, f)
-                q = os.path.join(nd, os.path.relpath(p, xd))
-                if os.path.exists(q) and open(p, 'rb').read() == open(q, 'rb').read():
-                    os.remove(p)
-                    same += 1
-        for dp, _, _ in sorted(os.walk(xd), reverse=True):
-            if not os.listdir(dp):
-                os.rmdir(dp)
+        f'{ART}/tgx_vice_xmas_256_no_margin.png')
+    subprocess.run([sys.executable, f'{KIT}/tools/cv_icon_sets.py', 'ico', f'{ROOT}/desktop/installer/icons',
+                    '--cloud', CPFX, '--vice', 'vice-talk'], check=True)
     rev = subprocess.run(['git', '-C', KIT, 'log', '-1', '--format=%h'], capture_output=True, text=True).stdout.strip()
-    open(f'{XBRAND}/KIT-COMMIT', 'w').write(rev + '\n')
-    print('holiday icons imported from kit', rev, f'({same} files equal to the usual ones left out)')
+    print('New Year icons imported from kit', rev)
 
 
 if __name__ == '__main__':

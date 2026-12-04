@@ -45,7 +45,7 @@ def main():
     global BIG
     up = sys.argv[1]
     if len(sys.argv) > 2:
-        BIG = sys.argv[2]   # android/apply.py: brand/xmas/cloud-1024.png in the holiday season
+        BIG = sys.argv[2]   # android/apply.py: brand/cloud-1024.png
     n = 0
     for module in ('TMessagesProj', 'TMessagesProj_AppStandalone'):
         res = os.path.join(up, module, 'src/main/res')

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Windows installers from the CI build (artifact win64: CloudTalk-win64.zip): Cloud and Vice lines.
 #   tools/release-windows.sh <CloudTalk-win64.zip> <version> [out dir]
-# Installer pictures: holiday ones (desktop/installer/xmas) in releases prepared 10.12…15.01, else the usual ones;
-# CV_ICONS=xmas|normal says it explicitly — give the same value as to tools/gh_run.py for the build (the exe icon).
+# One installer for all themes: the usual pictures; both icon sets (desktop/installer/icons, made by the design kit's
+# tools/cv_icon_sets.py) go to $INSTDIR\icons, the app picks the set by the person's theme (no dates, owner 03.12.2026).
 # talk.json (api keys; no bypass profiles — they come from the CloudVPN account) is made here from
 # /root/vicetalk-secrets/talk.json and is never in the repository. NSIS kit: desktop/installer (copy, kit-commit.txt).
 set -euo pipefail
@@ -27,10 +27,7 @@ PY
 umask 022
 mkdir -p "$OUT"
 cd "$ROOT/desktop/installer"
-ICONS=$(python3 -I "$ROOT/tools/cv_icon_season.py")
-echo "значки: $ICONS"
-PICS=()
-[ "$ICONS" = xmas ] && PICS=(-DCI_ASSETS="$ROOT/desktop/installer/xmas/assets" -DCI_ASSETS_VICE="$ROOT/desktop/installer/xmas/assets-vice")
-makensis -V2 "${PICS[@]}" -DSTAGE="$STAGE/CloudTalk" -DVERSION="$VER" -DOUTFILE="$OUT/CloudTalk-Setup-$VER.exe" cloudtalk.nsi
-makensis -V2 "${PICS[@]}" -DCI_BRAND=vice -DSTAGE="$STAGE/CloudTalk" -DVERSION="$VER" -DOUTFILE="$OUT/ViceTalk-Setup-$VER.exe" cloudtalk.nsi
+for k in cloud cloud-xmas vice vice-xmas; do [ -f "icons/$k.ico" ] || { echo "no desktop/installer/icons/$k.ico"; exit 1; }; done
+makensis -V2 -DSTAGE="$STAGE/CloudTalk" -DVERSION="$VER" -DOUTFILE="$OUT/CloudTalk-Setup-$VER.exe" cloudtalk.nsi
+makensis -V2 -DCI_BRAND=vice -DSTAGE="$STAGE/CloudTalk" -DVERSION="$VER" -DOUTFILE="$OUT/ViceTalk-Setup-$VER.exe" cloudtalk.nsi
 ls -la "$OUT"/*Setup*

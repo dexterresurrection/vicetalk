@@ -17,7 +17,7 @@ RequestExecutionLevel admin
 !define CI_RUNVALUE "CloudTalk"
 !define CI_RUNARGS "-autostart"
 !define CI_REGKEY "Software\CloudTalk"
-; картинки установщика; в праздничный сезон tools/release-windows.sh передаёт -DCI_ASSETS=…\xmas\assets и …\xmas\assets-vice
+; картинки установщика — обычные (установщик один на все темы); значки обоих наборов — в $INSTDIR\icons (ниже)
 !ifndef CI_ASSETS
   !define CI_ASSETS "${__FILEDIR__}\assets"
 !endif
@@ -63,6 +63,13 @@ Section "main"
   File "${STAGE}\${CI_EXE}"
   File "${STAGE}\xray.exe"
   File "${STAGE}\talk.json"
+  ; both icon sets (usual and New Year, both lines): the app points the person's own shortcuts at the set of its theme
+  SetOutPath "$INSTDIR\icons"
+  File "${__FILEDIR__}\icons\cloud.ico"
+  File "${__FILEDIR__}\icons\cloud-xmas.ico"
+  File "${__FILEDIR__}\icons\vice.ico"
+  File "${__FILEDIR__}\icons\vice-xmas.ico"
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   !insertmacro CI_APPLY_OPTIONS
   WriteRegStr HKLM "${UNKEY}" "DisplayName" "${CI_APPNAME}"
@@ -93,6 +100,7 @@ Section "Uninstall"
   Delete "$INSTDIR\xray.exe"
   Delete "$INSTDIR\talk.json"
   Delete "$INSTDIR\uninstall.exe"
+  RMDir /r "$INSTDIR\icons"
   !insertmacro CI_REMOVE_SHORTCUTS
   DeleteRegKey HKLM "${UNKEY}"
 SectionEnd

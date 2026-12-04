@@ -118,7 +118,7 @@ runs:
         overwrite: true
         path: libs-out/Libraries.7z
         compression-level: 0
-        retention-days: 7
+        retention-days: 2   # gigabytes: kept only for the exe build of the same day (storage of a private repository)
     - uses: actions/upload-artifact@v4
       if: always()
       with:

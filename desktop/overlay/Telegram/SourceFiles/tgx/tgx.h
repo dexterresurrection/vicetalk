@@ -13,6 +13,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include <rpl/producer.h>
 
 class QPainter;
+class QImage;
 
 namespace Tgx {
 
@@ -67,5 +68,18 @@ void SetBypassMode(BypassMode mode);
 void AccountClicked();
 [[nodiscard]] QString AppsTitle();
 void OpenApps();
+
+// New Year themes (owner's rule 03.12.2026: the holiday is a theme the person picks, no dates). Settings → Chat settings
+// → Themes, under the usual ones: «Новогодняя ночь» / «Новогодний день» (Vice line: «Vice: новогодняя ночь» /
+// «Vice: новогодний день») = Night (tinted) / Day classic + the holiday. A usual theme turns it off. The holiday changes the icon
+// set of the app (window, taskbar, tray, the person's own shortcuts) and the look of the «Vice apps» page.
+[[nodiscard]] bool Festive();
+void SetFestive(bool festive);
+[[nodiscard]] QString XmasThemeName(bool night);
+[[nodiscard]] rpl::producer<QString> XmasThemeMark(bool night); // a check mark on the chosen New Year entry
+// The icon set of the theme: cloud | cloud-xmas | vice | vice-xmas (the line of this install × the holiday);
+// both sets are in every build (qrc), Window::Logo() / LogoNoMargin() return the images of the current one.
+[[nodiscard]] QString IconKey();
+[[nodiscard]] const QImage &LogoImage(bool noMargin);
 
 } // namespace Tgx

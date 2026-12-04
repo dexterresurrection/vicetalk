@@ -29,6 +29,11 @@ upstream sources this is the complete corresponding source of the published buil
   untouched (Telegram API terms 3.3).
 - Two lines from one build: the Vice APK is the Cloud APK with another `assets/brand.json` and launcher alias,
   signed with the same key; on Windows the line comes from the installer (`brand.json` next to the exe).
+- **New Year themes** (a choice, no dates): Android — Settings → Theme, four «🎄» entries; Windows — Settings → Chat
+  settings → Themes, «Новогодняя ночь» / «Новогодний день» (Vice: «Vice: новогодняя ночь» / «Vice: новогодний день»)
+  under the usual themes. The app icon follows the theme while the app runs: Android launcher aliases (switched only
+  when the app is in the background), Windows window / taskbar / tray icons and the person's own shortcuts. Every
+  build carries both icon sets.
 
 ## Build
 
@@ -37,7 +42,8 @@ upstream sources this is the complete corresponding source of the published buil
   with Telegram blocked on the runner. Release signing: `tools/release-android.sh`.
 - Windows: `.github/workflows/tgx-desktop-win.yml` — Telegram Desktop libraries (`Telegram/build/prepare`),
   `desktop/apply.py`, CMake Release x64; installer `desktop/installer/cloudtalk.nsi` (NSIS, both lines).
-- Linux (compile check): `.github/workflows/tgx-desktop-linux.yml`.
+- Linux (compile check): `.github/workflows/tgx-desktop-linux.yml`; only the files the patch touches:
+  `.github/workflows/tgx-desktop-linux-check.yml`; Windows-only files alone: `.github/workflows/tgx-win-syntax.yml`.
 
 ## Licences
 

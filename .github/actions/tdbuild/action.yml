@@ -12,18 +12,30 @@ runs:
     - name: apply Cloud Talk
       shell: bash
       run: python talk/desktop/apply.py "$TBUILD/tdesktop"
-    - name: memory for the compiler (the precompiled header of Telegram needs gigabytes per cl.exe)
+    # The precompiled header of Telegram needs gigabytes per cl.exe. A private repository's runner is smaller than a public
+    # one's: 4 cl.exe on it ran out of commit after ~570 files of Telegram.vcxproj (C1060/C3859, «paging file is too small»,
+    # run 47242703258). So: a page file of 24 GB from the start (the growth of a smaller one came too late), and as many
+    # cl.exe as cores, but no more than one per 3.5 GB of RAM (16 GB public runner: 4 as before; 7–8 GB: 2).
+    - name: memory for the compiler (page file)
       uses: al-cheb/configure-pagefile-action@a3b6ebd6b634da88790d9c58d4b37a7f4a7b8708   # v1.4
       with:
-        minimum-size: 16GB
+        minimum-size: 24GB
         maximum-size: 32GB
         disk-root: "C:"
+    - name: memory for the compiler (parallel cl.exe)
+      shell: pwsh
+      run: |
+        $cs = Get-CimInstance Win32_ComputerSystem
+        $ram = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+        $mp = [math]::Max(1, [math]::Min([int]$cs.NumberOfLogicalProcessors, [math]::Floor($ram / 3.5)))
+        Write-Host "cores $($cs.NumberOfLogicalProcessors), RAM $ram GB -> CL_MPCount=$mp"
+        "CL_MP=$mp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
     - name: configure and build
       shell: cmd
       run: |
         cd %TBUILD%\tdesktop\Telegram
         call configure.bat x64 -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON > %GITHUB_WORKSPACE%\configure.log 2>&1 || (type %GITHUB_WORKSPACE%\configure.log & exit /b 1)
-        cmake --build ..\out --config Release -- /v:m /m:1 /p:CL_MPCount=4 > %GITHUB_WORKSPACE%\build.log 2>&1
+        cmake --build ..\out --config Release -- /v:m /m:1 /p:CL_MPCount=%CL_MP% > %GITHUB_WORKSPACE%\build.log 2>&1
         set RC=%ERRORLEVEL%
         findstr /R /C:"error " /C:"error:" %GITHUB_WORKSPACE%\build.log > %GITHUB_WORKSPACE%\errors.txt
         type %GITHUB_WORKSPACE%\errors.txt | more +0

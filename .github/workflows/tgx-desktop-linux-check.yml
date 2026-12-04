@@ -1,0 +1,70 @@
+name: talk-desktop-linux-check
+# Quick compile check of the desktop patch before the long Windows build: Linux, Telegram's own build image with
+# prebuilt libraries, configure, then only the object files of the sources desktop/apply.py touches (with the code
+# generation and the precompiled header they need) — not the whole client. Windows-only files: tgx-win-syntax.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: "regex over the object files of the Telegram target"
+        required: false
+        default: "(^|/)(tgx/tgx[a-z_]*|settings/sections/settings_chat|settings/sections/settings_advanced|window/main_window|core/application|intro/intro_step|intro/intro_qr|lang/lang_instance)\\.cpp\\.o$|qrc_telegram\\.cpp\\.o$"
+env:
+  TD_TAG: v7.4.4
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: talk
+      - name: free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/powershell /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/lib/android
+          df -h /
+      - name: Telegram Desktop sources
+        run: |
+          git clone -q --recursive --shallow-submodules --depth 1 -b "$TD_TAG" https://github.com/telegramdesktop/tdesktop.git tdesktop
+          cd tdesktop && git log -1 --format='%H %s'
+      - name: apply Cloud Talk
+        run: python3 talk/desktop/apply.py tdesktop
+      - name: build image (published image + libraries the tag needs that it lacks)
+        run: |
+          docker pull -q ghcr.io/telegramdesktop/tdesktop/centos_env:latest
+          python3 talk/desktop/ci/extra_dockerfile.py tdesktop Dockerfile.extra
+          DOCKER_BUILDKIT=1 docker build -q -t talk-env -f Dockerfile.extra . 2>&1 | tail -30
+      - name: configure, then compile the chosen files
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          cat > check.sh <<'SH'
+          set -e
+          cd /usr/src/tdesktop/Telegram
+          if ! ./configure.sh -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON > /usr/src/tdesktop/configure.log 2>&1; then
+            tail -100 /usr/src/tdesktop/configure.log; exit 1
+          fi
+          cd ../out
+          NF=build-Release.ninja; [ -f "$NF" ] || NF=build.ninja
+          ninja -f "$NF" -t targets all | cut -d: -f1 | grep -E '\.(cpp|cc)\.o$' | grep -E "$FILES" | sort -u > /usr/src/tdesktop/objects.txt || true
+          echo "objects: $(wc -l < /usr/src/tdesktop/objects.txt) ($NF)"; cat /usr/src/tdesktop/objects.txt
+          test -s /usr/src/tdesktop/objects.txt
+          ninja -f "$NF" -k 0 $(cat /usr/src/tdesktop/objects.txt)
+          SH
+          set +e
+          docker run --rm -u $(id -u) -v $PWD/tdesktop:/usr/src/tdesktop -v $PWD/check.sh:/check.sh:ro -e FILES="$FILES" talk-env bash /check.sh > build.log 2>&1
+          rc=$?
+          set -e
+          grep -E "objects:|\.cpp\.o$|error|FAILED|\[[0-9]+/[0-9]+\]" build.log | grep -v -- "-Werror" | tail -300 || true
+          grep -E "error:|FAILED:" build.log | head -200 > errors.txt || true
+          echo "exit $rc"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-log
+          path: |
+            build.log
+            errors.txt
+            tdesktop/configure.log
+          retention-days: 3
