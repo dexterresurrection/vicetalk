@@ -335,6 +335,77 @@ def main():
                '        uk.zjd.tgx.BypassActivity.addIntroButton(this, frameContainerView);\n')
     ia.save()
 
+    # ---- next to our messenger (Cloud Messenger / Vice Me; owner 04.12.2026, contract: its messenger-core/TALK-IN-ME.md):
+    # its «T» opens uk.zjd.tgx.MeLaunchActivity (LaunchActivity's screens, singleTop, no affinity) without NEW_TASK, so it
+    # lives in the messenger's task (one card, back from the root returns to its chats) — a taskAffinity on LaunchActivity
+    # cannot do it since Android 12 (the affinity carries the uid, emulator API 34 04.12.2026); LaunchActivity stays as in
+    # Telegram. One Telegram screen at a time (MeLink.created). Our own icon stays (Android 10+ shows a synthetic «app
+    # info» icon for hidden ones) and opens Telegram inside the messenger's task (MeLink.redirect). The messenger's icon
+    # top left of our chat list, the unread number for it alone, notifications on top of its chats.
+    # uk.zjd.tgx.MeLink, MeLaunchActivity, MeProvider, MeGoneReceiver.
+    mf = Src(up, 'TMessagesProj/src/main/AndroidManifest.xml')
+    mf.replace('    <queries>\n', '    <queries>\n        <package android:name="uk.zjd.cloudmessenger"/>\n')
+    mf.replace('    </application>',
+               '        <activity\n'
+               '            android:name="uk.zjd.tgx.MeLaunchActivity"\n'
+               '            android:theme="@style/Theme.TMessages.Start"\n'
+               '            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|smallestScreenSize|screenLayout"\n'
+               '            android:hardwareAccelerated="true"\n'
+               '            android:launchMode="singleTop"\n'
+               '            android:windowSoftInputMode="adjustResize"\n'
+               '            android:exported="true">\n'
+               '            <intent-filter>\n'
+               '                <action android:name="uk.zjd.cloudtalk.OPEN_FROM_ME" />\n'
+               '                <category android:name="android.intent.category.DEFAULT" />\n'
+               '            </intent-filter>\n'
+               '        </activity>\n'
+               '        <provider\n'
+               '            android:name="uk.zjd.tgx.MeProvider"\n'
+               '            android:authorities="uk.zjd.cloudtalk.me"\n'
+               '            android:exported="true" />\n'
+               '        <receiver\n'
+               '            android:name="uk.zjd.tgx.MeGoneReceiver"\n'
+               '            android:exported="true">\n'
+               '            <intent-filter>\n'
+               '                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />\n'
+               '                <data android:scheme="package" android:ssp="uk.zjd.cloudmessenger" />\n'
+               '            </intent-filter>\n'
+               '        </receiver>\n'
+               '    </application>')
+    mf.save()
+    la = Src(up, 'TMessagesProj/src/main/java/org/telegram/ui/LaunchActivity.java')
+    la.replace('        requestWindowFeature(Window.FEATURE_NO_TITLE);\n        setTheme(R.style.Theme_TMessages);\n',
+               '        if (uk.zjd.tgx.MeLink.redirect(this)) {\n'
+               '            super.onCreate(savedInstanceState);\n'
+               '            finishAndRemoveTask();\n'
+               '            return;\n'
+               '        }\n'
+               '        uk.zjd.tgx.MeLink.created(this);\n'
+               '        requestWindowFeature(Window.FEATURE_NO_TITLE);\n        setTheme(R.style.Theme_TMessages);\n')
+    la.replace('    private boolean handleIntent(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {\n',
+               '    private boolean handleIntent(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {\n'
+               '        uk.zjd.tgx.MeLink.normalize(intent);\n')
+    la.replace('            if (layout.getFragmentStack().size() <= 1) {\n                onFinish();\n                finish();\n                return false;\n            }',
+               '            if (layout.getFragmentStack().size() <= 1) {\n                onFinish();\n                uk.zjd.tgx.MeLink.beforeFinish(this);\n                finish();\n                return false;\n            }')
+    la.save()
+    nc = Src(up, 'TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java')
+    nc.replace('        lastBadgeCount = count;\n        NotificationBadge.applyCount(count);',
+               '        lastBadgeCount = count;\n        NotificationBadge.applyCount(count);\n        uk.zjd.tgx.MeLink.unread(count);')
+    nc.replace('PendingIntent contentIntent = PendingIntent.getActivity(ApplicationLoader.applicationContext, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);',
+               'PendingIntent contentIntent = uk.zjd.tgx.MeLink.notification(ApplicationLoader.applicationContext, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);', count=2)
+    nc.save()
+    da = Src(up, 'TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java')
+    da.replace('                actionBar.setTitle(ssb, statusDrawable);\n                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);',
+               '                actionBar.setTitle(ssb, statusDrawable);\n                uk.zjd.tgx.MeLink.decorate(actionBar, context);\n'
+               '                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);')
+    da.replace('                    } else if (onlySelect || folderId != 0 || communityId != 0) {\n                        finishFragment();\n'
+               '                    }\n                } else if (id == 1) {',
+               '                    } else if (onlySelect || folderId != 0 || communityId != 0) {\n                        finishFragment();\n'
+               '                    } else if (uk.zjd.tgx.MeLink.isMeButton(actionBar)) {\n'
+               '                        uk.zjd.tgx.MeLink.backToMe(getParentActivity());\n'
+               '                    }\n                } else if (id == 1) {')
+    da.save()
+
     # ---- updates from our downloads.json
     ai = Src(up, 'TMessagesProj_AppStandalone/src/main/java/org/telegram/messenger/ApplicationLoaderImpl.java')
     ai.replace('    protected void startAppCenterInternal(Activity context) {\n\n    }',

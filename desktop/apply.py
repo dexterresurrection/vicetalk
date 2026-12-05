@@ -317,9 +317,50 @@ void SetupThemeOptions(''')
     sa.replace('#include "settings/sections/settings_advanced.h"\n', '#include "settings/sections/settings_advanced.h"\n\n#include "tgx/tgx.h"\n')
     sa.save()
 
+    # ---- next to our messenger (Cloud Messenger / Vice Me; owner 04.12.2026, contract: its messenger-core/TALK-IN-ME.md):
+    # one window on the screen — the messenger's request file puts this window exactly where its own was (or hides it),
+    # «‹ Vice Me» (bottom left) and closing the window while opened by the messenger go back to it; the unread number
+    # goes to me.json for its «T». Our code: tgx/tgx_me.{h,cpp}; here only the hooks.
+    mw = Src(up, S + 'window/main_window.cpp')
+    mw.replace('\tupdateTitle();\n\tupdateWindowIcon();\n}\n\nvoid MainWindow::handleStateChanged',
+               '\tupdateTitle();\n\tupdateWindowIcon();\n'
+               '\tif (isPrimary()) {\n'
+               '\t\tTgx::MeAttach({\n'
+               '\t\t\t.geometry = [=] { return geometry(); },\n'
+               '\t\t\t.place = [=](QRect r) {\n'
+               '\t\t\t\tif (r.isValid()) {\n'
+               '\t\t\t\t\tsetWindowState(windowState() & ~(Qt::WindowMinimized | Qt::WindowMaximized));\n'
+               '\t\t\t\t\tsetGeometry(r);\n'
+               '\t\t\t\t}\n'
+               '\t\t\t\tshowFromTray();\n'
+               '\t\t\t},\n'
+               '\t\t\t.hide = [=] {\n'
+               '\t\t\t\tif (!minimizeToTray()) {\n'
+               '\t\t\t\t\tsetWindowState(windowState() | Qt::WindowMinimized);\n'
+               '\t\t\t\t}\n'
+               '\t\t\t},\n'
+               '\t\t\t.body = this,\n'
+               '\t\t});\n'
+               '\t}\n'
+               '}\n\nvoid MainWindow::handleStateChanged')
+    mw.replace('bool MainWindow::hideNoQuit() {\n\tif (Core::Quitting()) {\n\t\treturn false;\n\t}\n',
+               'bool MainWindow::hideNoQuit() {\n\tif (Core::Quitting()) {\n\t\treturn false;\n\t}\n'
+               '\tif (Tgx::MeCloseToMessenger()) { // opened by our messenger: closing goes back to it (Cloud Talk)\n'
+               '\t\treturn true;\n\t}\n')
+    mw.replace('#include "tgx/tgx.h"\n', '#include "tgx/tgx.h"\n#include "tgx/tgx_me.h"\n')
+    mw.save()
+    apm = Src(up, S + 'core/application.cpp')
+    apm.replace('\tTgx::Start(); // bypass + updates (Cloud Talk)\n',
+                '\tTgx::Start(); // bypass + updates (Cloud Talk)\n'
+                '\tunreadBadgeChanges() | rpl::on_next([=] { // the unread number for our messenger\'s «T» (tgx_me)\n'
+                '\t\tTgx::MeUnread(unreadBadge());\n'
+                '\t}, _lifetime);\n')
+    apm.replace('#include "tgx/tgx.h"\n', '#include "tgx/tgx.h"\n#include "tgx/tgx_me.h"\n')
+    apm.save()
+
     # ---- build files
     cm = Src(up, 'Telegram/CMakeLists.txt')
-    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n    tgx/tgx_shortcuts.cpp\n    tgx/tgx_shortcuts.h\n')
+    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n    tgx/tgx_shortcuts.cpp\n    tgx/tgx_shortcuts.h\n    tgx/tgx_me.cpp\n    tgx/tgx_me.h\n')
     # static Qt6Network: QDnsLookup needs the system's DNS library
     cm.text += '\nif (WIN32)\n    target_link_libraries(Telegram PRIVATE dnsapi)\nendif()\n'
     cm.save()

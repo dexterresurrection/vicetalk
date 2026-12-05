@@ -105,7 +105,7 @@ public final class LauncherIcon {
     /** The launcher icon is not the wanted one yet: it changes when the app goes to the background. */
     public static boolean pending(Context ctx) {
         final PackageManager pm = ctx.getPackageManager();
-        final String t = want();
+        final String t = hidden(ctx) ? "" : want();
         for (int i = 0; i < KEYS.length; i++) {
             final ComponentName cn = component(ctx, i);
             if (exists(pm, cn) && effective(pm, cn) != KEYS[i].equals(t)) {
@@ -115,9 +115,30 @@ public final class LauncherIcon {
         return false;
     }
 
+    /**
+     * Talk keeps its own icon also next to our messenger: on Android 10+ a launcher shows a synthetic «app info» icon for
+     * an app that asks for permissions once its launcher activities are all disabled (emulator API 34, 04.12.2026), so
+     * hiding gave an icon that opens the settings. Next to the messenger our icon opens Telegram inside the messenger's
+     * task instead (MeLink.redirect).
+     */
+    private static boolean hidden(Context ctx) {
+        return false;
+    }
+
     /** Turn on the wanted alias, then turn off the others; never from the visible app. */
     public static boolean applyNow(Context ctx) {
         final PackageManager pm = ctx.getPackageManager();
+        if (hidden(ctx)) {
+            boolean changed = false;
+            for (int i = 0; i < KEYS.length; i++) {
+                final ComponentName cn = component(ctx, i);
+                if (exists(pm, cn) && effective(pm, cn)) {
+                    put(pm, cn, false);
+                    changed = true;
+                }
+            }
+            return changed;
+        }
         final String t = want();
         int target = -1;
         boolean same = true;

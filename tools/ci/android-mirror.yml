@@ -61,11 +61,16 @@ jobs:
         run: |
           sudo apt-get install -y -qq python3-pil fonts-dejavu-core >/dev/null
           python3 talk/android/apply.py tg --build "$(cat talk/android/BUILD)"
+      - name: swap (private runner 2 cores / 8 GB)
+        # 04.12.2026 run 47421126956: the runner got a shutdown signal after 6 min of gradle with -Xmx7g (memory)
+        run: |
+          sudo fallocate -l 6G /swapfile.tg && sudo chmod 600 /swapfile.tg && sudo mkswap /swapfile.tg >/dev/null && sudo swapon /swapfile.tg || true
+          free -m; nproc
       - name: gradle
         run: |
           cd tg
           for i in 1 2 3; do
-            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx7g -XX:MaxMetaspaceSize=1g" :TMessagesProj_AppStandalone:assembleAfatStandalone && break
+            ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" :TMessagesProj_AppStandalone:assembleAfatStandalone && break
             [ $i = 3 ] && exit 1; sleep 30
           done
           find . -name '*.apk' -path '*outputs*' | xargs ls -la
