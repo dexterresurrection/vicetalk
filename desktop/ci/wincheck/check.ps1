@@ -22,7 +22,8 @@ function shot($name) {
 }
 function fetch($urlFile, $shaFile, $out) {
   $u = (Get-Content $urlFile -First 1).Trim(); $s = (Get-Content $shaFile -First 1).Trim()
-  Invoke-WebRequest $u -OutFile $out -UseBasicParsing
+  # a local file (the private build repository's own release, tools/ci/talk-win-check.yml) or a link
+  if (Test-Path $u) { Copy-Item $u $out -Force } else { Invoke-WebRequest $u -OutFile $out -UseBasicParsing }
   if ((Get-FileHash $out -Algorithm SHA256).Hash.ToLower() -ne $s) { bad "sha256 of $out"; return $false }
   return $true
 }
@@ -238,6 +239,48 @@ function check-xmas($dir, $key, $name) {
   Remove-Item $lnk, "$tgx\theme.json" -ErrorAction SilentlyContinue
 }
 
+# ---------- next to our messenger (0.1.3, TALK-IN-ME.md): its request %APPDATA%\Cloud Talk\me-open.json — Talk puts its
+# window on the messenger's rectangle ({op:open, rect:[x,y,w,h]}) and hides it ({op:hide}); fresh requests only (≤ 15 s)
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class MeWin {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+}
+"@
+function me-request($body) {
+  $ts = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  "{`"v`":1,$body,`"ts`":$ts}" | Out-File "$env:APPDATA\Cloud Talk\me-open.json.tmp" -Encoding ascii
+  Move-Item "$env:APPDATA\Cloud Talk\me-open.json.tmp" "$env:APPDATA\Cloud Talk\me-open.json" -Force
+}
+function check-me($dir, $name) {
+  New-Item -ItemType Directory -Force "$env:APPDATA\Cloud Talk" | Out-Null
+  $p = start-talk "$dir\CloudTalk.exe"
+  $h = [IntPtr]::Zero
+  for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep 1; $p.Refresh(); $h = $p.MainWindowHandle }
+  if ($h -eq [IntPtr]::Zero) { bad "${name} me: no main window"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; return }
+  Start-Sleep 3
+  me-request '"op":"open","rect":[160,110,880,620],"line":"vice"'
+  Start-Sleep 4
+  $wr = New-Object MeWin+RECT   # имена переменных в PowerShell без учёта регистра: прежнее имя затирало папку итогов (shot)
+  [void][MeWin]::GetWindowRect($h, [ref]$wr)
+  $w = $wr.Right - $wr.Left; $hh = $wr.Bottom - $wr.Top
+  note "${name} me: window [$($wr.Left),$($wr.Top),$w,$hh] after the request [160,110,880,620]"
+  if ([math]::Abs($wr.Left - 160) -le 40 -and [math]::Abs($wr.Top - 110) -le 60 -and [math]::Abs($w - 880) -le 60 -and [math]::Abs($hh - 620) -le 80) {
+    ok "${name} me: the window took the messenger's place"
+  } else { bad "${name} me: the window is not on the messenger's place" }
+  shot "me-open-$name"
+  me-request '"op":"hide"'
+  Start-Sleep 3
+  if (-not [MeWin]::IsWindowVisible($h)) { ok "${name} me: «hide» hid the window" } else { bad "${name} me: the window stayed after «hide»" }
+  if ((Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) { ok "${name} me: Talk keeps running in the tray" } else { bad "${name} me: Talk exited on «hide»" }
+  if (Test-Path "$env:APPDATA\Cloud Talk\me.json") { note "${name} me: me.json = $(Get-Content "$env:APPDATA\Cloud Talk\me.json" -Raw)" } else { note "${name} me: no me.json yet (written when the unread number changes)" }
+  Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  Remove-Item "$env:APPDATA\Cloud Talk\me-open.json" -ErrorAction SilentlyContinue
+  Start-Sleep 2
+}
+
 # ---------- Cloud
 if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
   Start-Process "$env:TEMP\CloudTalk-Setup.exe" -ArgumentList '/S' -Wait
@@ -246,6 +289,7 @@ if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
   if ((Get-Content "$dir\brand.json" -Raw) -match '"brand":"cloud"') { ok 'Cloud: brand.json cloud' } else { bad "Cloud: brand.json $(Get-Content "$dir\brand.json" -Raw)" }
   if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Cloud Talk.lnk") { ok 'Cloud: Start menu shortcut' } else { note 'Cloud: no Start menu shortcut in ProgramData' }
   run-line $dir 'cloud' 'Cloud Talk'
+  check-me $dir 'Cloud Talk'
   check-signin $dir 'cloud' 'cloud'
   check-xmas $dir 'cloud' 'Cloud Talk'
 }

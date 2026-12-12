@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plate</title>
+<!-- Плашка внизу главного экрана Telegram внутри Vice Me / Cloud Messenger (uk.zjd.tgx.MePlate, владелец 12.12.2026):
+     то же место, что плашка самого мессенджера (messenger.chats). Только плашка: фон прозрачный, без праздничной сцены. -->
+<style>
+  :root { --cvp-bg:#ffffff; --cvp-surface:#f3f4f7; --cvp-fg:#1b1d22; --cvp-edge:#d9dce3; --cvp-accent:#3d7be8; --cvp-on-accent:#fff; }
+  html.dark { --cvp-bg:#17191e; --cvp-surface:#22252c; --cvp-fg:#eceef3; --cvp-edge:#33373f; --cvp-accent:#5a9bf5; --cvp-on-accent:#fff; }
+  html, body { margin:0; padding:0; background:transparent; overflow:hidden; }
+  body { color:var(--cvp-fg); font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif; }
+  #ad { margin:4px 6px 4px; }
+</style>
+</head>
+<body>
+<div id="ad" hidden></div>
+<script src="cv-ads.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var theme = q.get('theme') || 'light', line = q.get('line') || 'cloud';
+  var html = document.documentElement;
+  theme.split(' ').forEach(function (c) { html.classList.add(c); });
+  if (theme.indexOf('vice') === 0) html.classList.add('vice');
+  var open = function (u) { location.href = u; };   // WebViewClient opens http(s) links in the browser
+  var el = document.getElementById('ad');
+  CvAds.plate(el, { slot: q.get('slot') || 'messenger.chats', line: line, platform: 'android', open: open });
+  // высота плашки → приложению (строка консоли «tgx-plate <px>»; 0 — баннера нет, места под плашку нет)
+  var last = -1;
+  function report() {
+    // низ плашки с её нижним отступом (верхний отступ схлопывается за body — меряем от верха страницы)
+    var h = el.hidden ? 0 : Math.ceil(el.getBoundingClientRect().bottom + window.scrollY + 4);
+    if (h !== last) { last = h; console.log('tgx-plate ' + h); }
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(report).observe(document.body);
+  setInterval(report, 700);
+  report();
+})();
+</script>
+</body>
+</html>

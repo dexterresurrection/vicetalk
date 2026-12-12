@@ -1,0 +1,37 @@
+name: talk-win-build
+# Cloud/Vice Talk для Windows в закрытом репозитории по правилам GitHub (владелец 05.12.2026: аккаунт Zapret, у прежнего
+# кончились минуты): настоящий код vicetalk, workflow собирает свой репозиторий. Библиотеки Telegram Desktop (Qt, WebRTC,
+# FFmpeg…) — Libraries.7z из релиза «libs» этого же репозитория: их собрал прогон 47242703258 того же кода (4 часа на
+# Windows), чтобы не собирать заново. Ключей нет; установщики и подпись — на сервере (tools/release-windows.sh).
+on:
+  workflow_dispatch:
+env:
+  TD_TAG: v7.4.4
+  XRAY: v26.11.9
+  SDK: 10.0.26100.0
+defaults:
+  run:
+    shell: cmd
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: talk
+      - name: libraries (release «libs» of this repository)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p libs-in
+          gh release download libs --repo "$GITHUB_REPOSITORY" --pattern Libraries.7z --dir libs-in
+          gh release download libs --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir libs-in
+          (cd libs-in && sha256sum -c SHA256SUMS && rm SHA256SUMS)
+          ls -la libs-in
+      - name: build Cloud Talk
+        uses: ./talk/.github/actions/tdbuild
