@@ -26,7 +26,8 @@
   if (theme.indexOf('vice') === 0) html.classList.add('vice');
   var open = function (u) { location.href = u; };   // WebViewClient opens http(s) links in the browser
   var el = document.getElementById('ad');
-  CvAds.plate(el, { slot: q.get('slot') || 'messenger.chats', line: line, platform: 'android', open: open });
+  // низкая плашка набора (wide = 52 px, как у Vice Me); отступ от углов экрана и полосы жестов делает приложение — edge: false
+  CvAds.plate(el, { slot: q.get('slot') || 'messenger.chats', line: line, platform: 'android', open: open, edge: false });
   // высота плашки → приложению (строка консоли «tgx-plate <px>»; 0 — баннера нет, места под плашку нет)
   var last = -1;
   function report() {
