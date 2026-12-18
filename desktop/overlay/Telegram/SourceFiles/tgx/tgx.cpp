@@ -669,9 +669,9 @@ void Bypass::updateStatus() {
 		? T("выключен", "off")
 		: T("авто", "auto");
 	_status = m + u" · "_q + (_ourVpn
-		? T("включён наш VPN — Telegram идёт через него, обход не нужен", "our VPN is on — Telegram goes through it, no bypass needed")
+		? T("включён наш VPN — Telegram идёт через него", "our VPN is on — Telegram goes through it")
 		: _active
-		? T("сейчас через обход", "now via bypass")
+		? T("сейчас через наши серверы", "now via our servers")
 		: T("сейчас напрямую", "now direct"));
 }
 
@@ -805,9 +805,9 @@ public:
 				} else {
 					const auto e = QJsonDocument::fromJson(body).object().value(u"error"_q).toString();
 					error = (e == u"no_device"_q)
-						? T("Сначала подключитесь к VPN на любом устройстве — обход берёт серверы вашей подписки ", "Connect the VPN on any device first: ") + ServiceName(service)
+						? T("Сначала подключитесь к VPN на любом устройстве — связь идёт через серверы вашей подписки ", "Connect the VPN on any device first: ") + ServiceName(service)
 						: (e == u"subscription_inactive"_q || e == u"no_subscription"_q)
-						? T("Подписка не активна — обход входит в подписку ", "The subscription is not active: ") + ServiceName(service)
+						? T("Подписка не активна — стабильная связь входит в подписку ", "The subscription is not active: ") + ServiceName(service)
 						: T("Кабинет ответил ", "The cabinet answered ") + QString::number(code);
 					LOG(("Tgx: profiles: %1").arg(error));
 				}
@@ -940,7 +940,7 @@ private:
 	void updateStatus() {
 		_status = loggedIn()
 			? (ServiceName(_service) + u" · "_q + (_name.isEmpty() ? T("вход выполнен", "signed in") : _name))
-			: T("не выполнен — обход входит в подписку", "not signed in — the bypass is part of the subscription");
+			: T("не выполнен — стабильная связь входит в подписку", "not signed in — the stable connection is part of the subscription");
 	}
 
 	QNetworkAccessManager _net;
@@ -1180,8 +1180,8 @@ QString T(const char *ru, const char *en) {
 
 QString IntroAbout() {
 	return T(
-		"Неофициальный клиент Telegram от CloudVPN.\nСо встроенным обходом блокировок.",
-		"Unofficial Telegram client by CloudVPN.\nWith a built-in bypass of blocks.");
+		"Неофициальный клиент Telegram от CloudVPN.\nСтабильный интернет везде — с нами работает всё.",
+		"Unofficial Telegram client by CloudVPN.\nA stable connection everywhere — everything works with us.");
 }
 
 void PaintIntroLogo(QPainter &p, int left, int top, int width) {
@@ -1252,13 +1252,13 @@ void SetBypassMode(BypassMode mode) {
 std::vector<QString> BypassModeNames() {
 	return {
 		T("Автоматически (рекомендуется)", "Automatic (recommended)"),
-		T("Всегда через обход", "Always via bypass"),
+		T("Всегда через наши серверы", "Always via our servers"),
 		T("Выключен — только напрямую", "Off — direct only"),
 	};
 }
 
 QString BypassTitle() {
-	return T("Обход блокировок", "Bypass");
+	return T("Всегда на связи", "Always connected");
 }
 
 rpl::producer<QString> BypassStatusValue() {
@@ -1435,8 +1435,8 @@ void OfferSignIn() {
 	offered = true;
 	LOG(("Tgx: offer: sign in for the bypass"));
 	window->show(Ui::MakeConfirmBox({
-		.text = T("Telegram не отвечает: похоже, в этой сети он замедлен или заблокирован. Войдите в аккаунт — программа включит обход сама. ",
-			"Telegram does not answer: it looks slow or blocked on this network. Sign in and the bypass turns on by itself. ") + AccountTitle() + '.',
+		.text = T("Telegram не отвечает: похоже, в этой сети связь с ним нестабильна. Войдите в аккаунт — программа сама подключится через наши серверы. ",
+			"Telegram does not answer: the connection to it looks unstable on this network. Sign in and the app connects through our servers by itself. ") + AccountTitle() + '.',
 		.confirmed = [=](Fn<void()> close) { close(); AccountClicked(); },
 		.confirmText = T("Войти", "Sign in"),
 		.cancelText = T("Не сейчас", "Not now"),
@@ -1493,8 +1493,8 @@ void AccountClicked() {
 	if (account.loggedIn()) {
 		if (const auto w = ActiveWindow()) {
 			w->show(Ui::MakeConfirmBox({
-				.text = T("Выйти из аккаунта? Обход перестанет работать до следующего входа.",
-					"Sign out? The bypass stops until you sign in again."),
+				.text = T("Выйти из аккаунта? Связь через наши серверы прервётся до следующего входа.",
+					"Sign out? The connection through our servers stops until you sign in again."),
 				.confirmed = [=](Fn<void()> close) { Account::Instance().logout(); close(); },
 				.confirmText = T("Выйти", "Sign out"),
 			}));

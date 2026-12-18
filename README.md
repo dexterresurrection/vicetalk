@@ -1,6 +1,6 @@
 # Cloud Talk / Vice Talk
 
-**Unofficial** Telegram clients by CloudVPN for Android and Windows, with a built-in bypass of network blocks.
+**Unofficial** Telegram clients by CloudVPN for Android and Windows — a stable connection everywhere, everything works.
 They use the Telegram API and are part of the Telegram ecosystem; they are not affiliated with Telegram.
 
 - Android: [Telegram for Android](https://github.com/TelegramMessenger/Telegram-Android) (GPL-2.0-or-later) + `android/`
@@ -12,26 +12,32 @@ upstream sources this is the complete corresponding source of the published buil
 
 ## What is different from the upstream apps
 
-- **Bypass.** When Telegram does not connect directly (8 s in «Connecting…»), the app starts an embedded
+- **Always connected.** When Telegram does not connect directly (8 s in «Connecting…»), the app starts an embedded
   [Xray](https://github.com/XTLS/Xray-core) core (MPL-2.0, unmodified release binary, separate process) with a
   local SOCKS5 proxy protected by a random login, and points Telegram's own proxy support at it — messages, files
   and calls of this app only, no system VPN. The choice is remembered per network type for 6 hours; the direct path
   is re-checked every 30 minutes. Our MTProto proxies are added to the proxy list as a fallback. Modes: automatic,
-  always, off (Settings → «Обход блокировок» / «Bypass»; on Windows: Settings → Advanced → Connection).
-  A proxy the user set up himself is never touched.
+  always, off (Settings → «Всегда на связи» / «Always connected»; on Windows: Settings → Advanced → Connection).
+  A proxy the user set up himself is never touched. When our VPN app (Cloud VPN / Vice VPN) already carries
+  Telegram, this stays off; if Telegram then stays in «Connecting…», Android asks the VPN app to check its link
+  (its content provider, call «wake», at most once per 30 s).
 - **Names and logos.** «Cloud Talk» / «Vice Talk», own icons; Telegram's logo and the word «Telegram» as the app name
   are removed (Telegram API terms 2.3–2.4). The intro says that this is an unofficial client on the Telegram API.
 - **Keys.** Our own `api_id`; it is not in this repository — release builds get it from `brand.json` / `talk.json`
   at packaging time. No fallback to Telegram's official keys.
 - **Updates** from our `downloads.json` (the store/Telegram updaters and crash reports to Telegram are off).
 - **«Vice apps» / «Our apps»** page in Settings with a download list of our other apps and an advertising plate.
-  Ads are shown only there — never in the chat list or in chats. Telegram's sponsored messages in channels are
+  Ads are shown only there and, on Android, as a low plate in the top bar of the chat list (only while the bar shows
+  its plain title; the ad panel can switch it off) — never in chats. Telegram's sponsored messages in channels are
   untouched (Telegram API terms 3.3).
 - Two lines from one build: the Vice APK is the Cloud APK with another `assets/brand.json` and launcher alias,
   signed with the same key; on Windows the line comes from the installer (`brand.json` next to the exe).
-- **New Year themes** (a choice, no dates): Android — Settings → Theme, four «🎄» entries; Windows — Settings → Chat
-  settings → Themes, «Новогодняя ночь» / «Новогодний день» (Vice: «Vice: новогодняя ночь» / «Vice: новогодний день»)
-  under the usual themes. The app icon follows the theme while the app runs: Android launcher aliases (switched only
+- **12 themes of our design kit** (Android; the same set as in our other apps): Settings → «Тема» opens the sheet
+  «Оформление» with live cards in two groups, «Vice» and «Классические». Each one is a Telegram theme
+  (`tools/make_skins.py`: colours of the theme, texts checked for 4.5:1 contrast), the chat list has the theme's live
+  sky behind it and chats have its sky and scene as a still wallpaper. Four of them are the New Year themes (a choice,
+  no dates). Inside our messenger the app follows the messenger's theme. Windows — Settings → Chat settings → Themes,
+  «Новогодняя ночь» / «Новогодний день» (Vice: «Vice: новогодняя ночь» / «Vice: новогодний день») under the usual themes. The app icon follows the theme while the app runs: Android launcher aliases (switched only
   when the app is in the background), Windows window / taskbar / tray icons and the person's own shortcuts. Every
   build carries both icon sets.
 

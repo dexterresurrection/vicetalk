@@ -1,0 +1,61 @@
+name: talk-emu
+# Cloud/Vice Talk for Android — emulator check of a build of build.yml in this repository (package K 15.12.2026: the 12
+# skins of the design kit in all our apps; the owner asked for emulator checks on the program's own CI): update from
+# the published 0.1.5, sign-in on Telegram's TEST servers with a test number, the ad plate of the chat list, all 12 skins
+# (chat list, chat, settings, sheet), the Vice line, Talk inside our messenger, «Разбудить VPN». The APKs are the
+# unsigned CI build of this repository re-signed here with a throw-away CI key and Telegram Desktop's public test keys
+# (android/ci/prepare-skins.sh); no release key, no api_id of ours on GitHub.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: run id of build.yml whose «apk» artifact is checked
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: CI APKs, the published 0.1.5, local server
+        run: bash android/ci/prepare-skins.sh
+      - name: emulator check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: API=${{ matrix.api }} bash android/ci/check-skins.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-api-${{ matrix.api }}
+          path: results
+          retention-days: 5

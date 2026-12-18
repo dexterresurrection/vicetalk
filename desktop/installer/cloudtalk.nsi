@@ -43,7 +43,7 @@ VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1049 "LegalCopyright" "GPL-3.0; based on Telegram Desktop"
 
 !define MUI_WELCOMEPAGE_TITLE "Установка ${CI_APPNAME} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "${CI_APPNAME} — неофициальный клиент Telegram от CloudVPN на открытом коде Telegram Desktop.$\r$\n$\r$\nЕсли Telegram в вашей сети замедлен или заблокирован, сообщения, файлы и звонки сами пойдут через серверы CloudVPN — только трафик этой программы.$\r$\n$\r$\nНажмите «Далее»."
+!define MUI_WELCOMEPAGE_TEXT "${CI_APPNAME} — неофициальный клиент Telegram от CloudVPN на открытом коде Telegram Desktop.$\r$\n$\r$\nСтабильный интернет везде: если в вашей сети Telegram отвечает с перебоями, сообщения, файлы и звонки сами пойдут через серверы CloudVPN — только трафик этой программы.$\r$\n$\r$\nНажмите «Далее»."
 !insertmacro CI_PAGES
 !insertmacro CI_UNPAGES
 !insertmacro MUI_LANGUAGE "Russian"

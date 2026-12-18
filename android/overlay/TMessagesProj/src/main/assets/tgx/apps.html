@@ -19,9 +19,18 @@
   html.cv-xmas body::before, .cvx-garland > i { top:0; left:0; right:0; bottom:0; }
   html.cv-xmas p.note, html.cv-xmas #season { opacity:1; padding:10px 12px; border-radius:12px; background:var(--cvx-surface); color:var(--cvx-text); }
   #season { margin-bottom:16px; }
+  /* 12 тем оформления (кит cv-skins.js, пакет K 15.12.2026): тема приложения приходит адресом (?cv_skin=, ?cv_theme=,
+     ?cv_season=) — небо, движение и сцена под страницей, плашки и заметка — стекло темы, своего выбора у страницы нет */
+  html.cvsk-on { --cvp-bg:transparent; --cvp-surface:var(--sk-glass); --cvp-fg:var(--sk-text); --cvp-edge:var(--sk-accent);
+    --cvp-accent:var(--sk-accent); --cvp-on-accent:var(--sk-on-accent); }
+  html.cvsk-on body { background:transparent; color:var(--sk-text); }
+  html.cvsk-on p.note { opacity:1; padding:10px 12px; color:var(--sk-text); }
 </style>
 <link rel="stylesheet" href="cv-xmas.css">
+<link rel="stylesheet" href="cv-skins.css">
+<script src="cv-theme.js"></script>
 <script src="cv-xmas.js"></script>
+<script src="cv-skins.js"></script>
 </head>
 <body>
 <div id="apps"></div>
@@ -41,13 +50,17 @@
   // приложения, своего выбора у страницы нет. Снег и гирлянда — только на этой странице: в чатах праздника нет.
   CvSeason.init({ key: 'tgx_season' });
   CvSeason.start({ garland: 'top', snow: true });
+  if (CvSkins.hosted()) {            // a skin of the app: its sky under the page; Telegram's own themes — as before
+    CvSkins.background();
+    document.getElementById('note').classList.add('cvsk-win');
+  }
   var open = function (u) { location.href = u; };   // WebViewClient opens http(s) links in the browser
   CvApps.plate(document.getElementById('apps'), { line: line, platform: 'android', current: [q.get('current') || ''],
     inWebView: true, open: open, lang: lang });
   CvAds.plate(document.getElementById('ad'), { slot: q.get('slot') || 'talk.settings', line: line, platform: 'android', open: open });
   document.getElementById('note').textContent = lang === 'ru'
-    ? 'Неофициальный клиент Telegram от CloudVPN. Реклама — только здесь и, когда Telegram открыт внутри Vice Me / Cloud Messenger, плашкой внизу главного экрана; в переписке её нет никогда.'
-    : 'Unofficial Telegram client by CloudVPN. Ads are shown only here and, when Telegram runs inside Vice Me / Cloud Messenger, as a plate at the bottom of the main screen; never in conversations.';
+    ? 'Неофициальный клиент Telegram от CloudVPN. Реклама — только здесь и низкой плашкой в верхней строке списка чатов; в переписке её нет никогда.'
+    : 'Unofficial Telegram client by CloudVPN. Ads are shown only here and as a low plate in the top bar of the chat list; never in conversations.';
 })();
 </script>
 </body>

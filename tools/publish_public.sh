@@ -18,8 +18,11 @@ if [ ! -d "$PUB/.git" ]; then
 fi
 find "$PUB" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 git -C "$SRC" archive HEAD | tar -x -C "$PUB"
+# the snapshot is cleaned and checked by a local script that is not part of the repository
+python3 -I /root/vicetalk-secrets/public_snapshot.py "$PUB"
 git -C "$PUB" add -A
 if git -C "$PUB" diff --cached --quiet; then echo "nothing to publish"; exit 0; fi
+if [ -n "${DRY:-}" ]; then git -C "$PUB" diff --cached --shortstat; echo "dry run: nothing committed or pushed"; exit 0; fi
 git -C "$PUB" -c user.name="Chihua Browser" -c user.email=dexterresurrection@users.noreply.github.com commit -q -m "$MSG"
 git -C "$PUB" -c credential.helper="$HELPER" push -q origin HEAD:main
 echo "published $(git -C "$PUB" rev-parse --short HEAD) ← $(git -C "$SRC" rev-parse --short HEAD)"

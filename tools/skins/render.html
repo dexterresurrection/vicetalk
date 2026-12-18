@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- tools/skins/render.mjs: the chat wallpaper of a skin = the kit's own sky + scene (cv-skins.js), still -->
+<link rel="stylesheet" href="cv-skins.css">
+<script src="cv-theme.js"></script>
+<script src="cv-xmas.js"></script>
+<script src="cv-skins.js"></script>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; } #w { position: fixed; inset: 0; }</style>
+</head>
+<body>
+<div id="w"></div>
+<script>
+  var id = new URLSearchParams(location.search).get('skin');
+  CvSkins.background(document.getElementById('w'), { skin: id, still: true });
+</script>
+</body>
+</html>

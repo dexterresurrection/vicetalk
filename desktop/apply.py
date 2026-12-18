@@ -248,7 +248,7 @@ void SetupThemeOptions(''')
     li.replace('#include "lang/lang_instance.h"\n', '#include "lang/lang_instance.h"\n\n#include "tgx/tgx.h"\n')
     li.save()
     ls = Src(up, 'Telegram/Resources/langs/lang.strings')
-    ls.sub(r'"lng_intro_about" = "[^"]*";', '"lng_intro_about" = "Unofficial Telegram client by CloudVPN.\\\\nWith a built-in bypass of blocks.";')
+    ls.sub(r'"lng_intro_about" = "[^"]*";', '"lng_intro_about" = "Unofficial Telegram client by CloudVPN.\\\\nA stable connection everywhere.";')
     ls.replace('"lng_about_text1" = "Official free messaging app based on {api_link}', '"lng_about_text1" = "Unofficial messaging app based on {api_link}')
 
     # built-in English texts serve both lines: «the app» instead of a name (cloud packs get the brand name at run time)

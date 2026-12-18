@@ -227,11 +227,11 @@ public final class Account {
             }
             switch (err) {
                 case "no_device":
-                    return Brand.t("Сначала подключите " + title(account) + " на любом устройстве — обход берёт серверы вашей подписки",
-                            "Connect " + title(account) + " on any device first — the bypass uses the servers of your subscription");
+                    return Brand.t("Сначала подключите " + title(account) + " на любом устройстве — связь идёт через серверы вашей подписки",
+                            "Connect " + title(account) + " on any device first — the connection uses the servers of your subscription");
                 case "subscription_inactive":
                 case "no_subscription":
-                    return Brand.t("Подписка " + title(account) + " не активна — обход входит в подписку", "Your " + title(account) + " subscription is not active");
+                    return Brand.t("Подписка " + title(account) + " не активна — стабильная связь входит в подписку", "Your " + title(account) + " subscription is not active");
                 default:
                     return Brand.t("Кабинет ответил ", "The cabinet answered ") + r[0];
             }

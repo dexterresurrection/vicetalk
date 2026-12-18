@@ -146,8 +146,8 @@ public final class Brand {
     public static String override(String key, int res) {
         if (res == R.string.Page1Message || "Page1Message".equals(key)) {
             // Telegram API terms 2.2: the intro says that this is an unofficial client on the Telegram API
-            return t("**Неофициальный** клиент Telegram от CloudVPN.\nВстроенный **обход блокировок**.",
-                    "**Unofficial** Telegram client by CloudVPN.\nWith a built-in **bypass of blocks**.");
+            return t("**Неофициальный** клиент Telegram от CloudVPN.\n**Стабильный интернет везде** — с нами работает всё.",
+                    "**Unofficial** Telegram client by CloudVPN.\n**A stable connection everywhere** — everything works with us.");
         }
         if (res != 0) {
             if (res == R.string.AppName || res == R.string.AppNameBeta || res == R.string.Page1Title) {

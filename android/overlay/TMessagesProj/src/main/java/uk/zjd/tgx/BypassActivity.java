@@ -60,7 +60,7 @@ public class BypassActivity extends BaseFragment {
     public View createView(Context context) {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(false);   // the state is on the screen itself
-        actionBar.setTitle(Brand.t("Обход блокировок", "Bypass"));
+        actionBar.setTitle(Brand.t("Всегда на связи", "Always connected"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -81,10 +81,10 @@ public class BypassActivity extends BaseFragment {
         scroll.addView(box);
 
         box.addView(text(context, Brand.t(
-                "Если Telegram в вашей сети замедлен или заблокирован, " + Brand.name + " сам пускает сообщения, файлы и звонки через серверы вашей подписки. "
-                        + "Через обход идёт только трафик этого приложения — другие приложения и браузер не затрагиваются.",
-                "When Telegram is slow or blocked on your network, " + Brand.name + " routes messages, files and calls through the servers of your subscription. "
-                        + "Only this app's traffic goes through the bypass."), 15, fg));
+                "Стабильная связь везде: если в вашей сети Telegram отвечает с перебоями, " + Brand.name + " сам ведёт сообщения, файлы и звонки через серверы вашей подписки. "
+                        + "Так идёт только трафик этого приложения — другие приложения и браузер не затрагиваются.",
+                "A stable connection everywhere: when Telegram is unstable on your network, " + Brand.name + " carries messages, files and calls through the servers of your subscription. "
+                        + "Only this app's traffic goes that way."), 15, fg));
 
         // ---- CloudVPN account: the bypass is part of the subscription
         account = text(context, "", 15, fg);
@@ -141,7 +141,7 @@ public class BypassActivity extends BaseFragment {
         buttons.addView(viaBot, row());
         box.addView(codeBox);
         refreshButton = button(context);
-        refreshButton.setText(Brand.t("Обновить серверы обхода", "Refresh bypass servers"));
+        refreshButton.setText(Brand.t("Обновить серверы связи", "Refresh servers"));
         refreshButton.setOnClickListener(v -> {
             refreshButton.setEnabled(false);
             new Thread(() -> {
@@ -159,7 +159,7 @@ public class BypassActivity extends BaseFragment {
         group.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(8));
         final String[] titles = {
                 Brand.t("Автоматически (рекомендуется)", "Automatic (recommended)"),
-                Brand.t("Всегда через обход", "Always via bypass"),
+                Brand.t("Всегда через наши серверы", "Always via our servers"),
                 Brand.t("Выключен — только напрямую", "Off — direct only")};
         for (int i = 0; i < titles.length; i++) {
             final RadioButton rb = radio(context, fg, gray);
@@ -357,7 +357,7 @@ public class BypassActivity extends BaseFragment {
     /** First screen: the bypass (and the sign-in to it) is reachable before the sign-in to Telegram. */
     public static void addIntroButton(BaseFragment intro, FrameLayout parent) {
         final TextView t = new TextView(parent.getContext());
-        t.setText(Brand.t("Обход блокировок", "Bypass"));
+        t.setText(Brand.t("Всегда на связи", "Always connected"));
         t.setGravity(Gravity.CENTER);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         t.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
@@ -413,7 +413,7 @@ public class BypassActivity extends BaseFragment {
         final String service = Account.title(getContext());
         choice.setVisibility(Account.choices().length > 1 && !in && accountButton.getTag() == null ? View.VISIBLE : View.GONE);
         account.setText(in ? Brand.t("Аккаунт " + service + ": ", service + " account: ") + (who.isEmpty() ? Brand.t("вход выполнен", "signed in") : who)
-                : Brand.t("Обход входит в подписку " + service + ". Войдите в аккаунт — серверы обхода возьмутся из вашей подписки.",
+                : Brand.t("Стабильная связь входит в подписку " + service + ". Войдите в аккаунт — серверы возьмутся из вашей подписки.",
                 "The bypass is part of the " + service + " subscription. Sign in — the bypass servers come from your subscription."));
         accountButton.setText(in ? Brand.t("Выйти из аккаунта", "Sign out")
                 : accountButton.getTag() != null ? Brand.t("Отмена", "Cancel")
@@ -441,7 +441,7 @@ public class BypassActivity extends BaseFragment {
         final StringBuilder sb = new StringBuilder();
         sb.append(Bypass.statusLine()).append('\n');
         sb.append(Brand.t("Telegram: ", "Telegram: ")).append(conn).append('\n');
-        sb.append(Brand.t("Серверов обхода: ", "Bypass servers: ")).append(Bypass.profileCount())
+        sb.append(Brand.t("Серверов связи: ", "Servers: ")).append(Bypass.profileCount())
                 .append(Brand.t(", MTProto-прокси: ", ", MTProto proxies: ")).append(Bypass.mtprotoCount());
         if (!Bypass.lastError().isEmpty()) {
             sb.append('\n').append(Brand.t("Ошибка: ", "Error: ")).append(Bypass.lastError());

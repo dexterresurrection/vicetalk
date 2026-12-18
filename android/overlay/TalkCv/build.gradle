@@ -1,0 +1,25 @@
+// Design kit of Cloud/Vice (/root/cloudvpn-design, files copied unchanged — see KIT-COMMIT): the 12 skins of Vice Me
+// (CvSkin, CvSkinBackgroundView, CvSkinPicker) for Talk. Kotlin lives only here: Telegram's own module stays Java.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+repositories {
+    mavenCentral()
+    google()
+}
+
+android {
+    namespace 'uk.zjd.cvdesign'
+    compileSdkVersion 36
+    defaultConfig {
+        minSdkVersion 23
+        targetSdkVersion 36
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}

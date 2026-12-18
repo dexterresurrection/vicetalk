@@ -125,6 +125,14 @@ def main():
     st.replace('applicationIdSuffix ".web"\n', '', count=2)
     st.save()
 
+    # ---- the design kit's 12 skins (Kotlin, unchanged copies of /root/cloudvpn-design) as module :TalkCv (overlay/TalkCv)
+    sg = Src(up, 'settings.gradle')
+    sg.replace("include ':TMessagesProj'\n", "include ':TMessagesProj'\ninclude ':TalkCv'\n")
+    sg.save()
+    tb = Src(up, 'TMessagesProj/build.gradle')
+    tb.replace("    api project(':jlatexmath')\n", "    api project(':jlatexmath')\n    implementation project(':TalkCv')\n")
+    tb.save()
+
     # ---- Firebase: a dummy project (no Google push, no Telegram project ids in our app); push = keep-alive service
     dummy = {
         'project_info': {'project_number': '100000000001', 'project_id': 'cloudtalk-local', 'storage_bucket': 'cloudtalk-local.appspot.com'},
@@ -254,11 +262,13 @@ def main():
               'R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));\n')
     sa.replace(anchor,
                '        items.add(SettingCell.Factory.of(901, 0xFFE9407A, 0xFF7B2FF7, R.drawable.settings_data, '
-               'uk.zjd.tgx.Brand.t("Обход блокировок", "Bypass"), uk.zjd.tgx.Bypass.statusLine()));\n'
+               'uk.zjd.tgx.Brand.t("Всегда на связи", "Always connected"), uk.zjd.tgx.Bypass.statusLine()));\n'
                '        items.add(SettingCell.Factory.of(902, 0xFF2BD9FE, 0xFF7B2FF7, R.drawable.settings_features, '
                'uk.zjd.tgx.AppsActivity.title(), uk.zjd.tgx.Brand.t("Все приложения CloudVPN", "All CloudVPN apps")));\n'
-               '        items.add(SettingCell.Factory.of(903, 0xFFFF2BD6, 0xFFFF7A1A, R.drawable.settings_chat, '
+               '        if (!uk.zjd.tgx.Skins.hosted()) {\n'
+               '            items.add(SettingCell.Factory.of(903, 0xFFFF2BD6, 0xFFFF7A1A, R.drawable.settings_chat, '
                'uk.zjd.tgx.Brand.t("Тема", "Theme"), uk.zjd.tgx.ThemePicker.currentName()));\n'
+               '        }\n'
                '        items.add(UItem.asShadow(null));\n' + anchor)
     sa.replace('        switch (item.id) {\n            case 1:\n',
                '        switch (item.id) {\n'
@@ -274,44 +284,37 @@ def main():
                'persistentStateFilePath, endpoints, uk.zjd.tgx.Bypass.callProxy(), getNetworkType(), encryptionKey, remoteSink[CAPTURE_DEVICE_CAMERA]')
     vs.save()
 
-    # ---- themes of the Vice line (assets/vice_*.attheme, tools/make_themes.py) among the built-in ones
+    # ---- the 12 skins of the design kit as built-in themes (assets/*.attheme + android/skins.json, tools/make_skins.py):
+    # colours of the skin, the chat wallpaper = its sky + scene embedded in the file. Vice Night / Vice Day keep their keys.
+    skins = json.load(open(os.path.join(HERE, 'skins.json'), encoding='utf-8'))
     th = Src(up, 'TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java')
-    th.replace('        themes.add(themeInfo);\n        themesDict.put("Night", themeInfo);\n', '''        themes.add(themeInfo);
-        themesDict.put("Night", themeInfo);
-
+    blocks = ''.join(f'''
         themeInfo = new ThemeInfo();
-        themeInfo.name = "Vice Night";
-        themeInfo.assetName = "vice_night.attheme";
-        themeInfo.previewBackgroundColor = 0xff160A3D;
-        themeInfo.previewInColor = 0xff22105C;
-        themeInfo.previewOutColor = 0xffB81F9B;
-        themeInfo.sortIndex = 5;
+        themeInfo.name = "{t['key']}";
+        themeInfo.assetName = "{t['asset']}";
+        themeInfo.previewBackgroundColor = 0x{t['preview_bg']:08x};
+        themeInfo.previewInColor = 0x{t['preview_in']:08x};
+        themeInfo.previewOutColor = 0x{t['preview_out']:08x};
+        themeInfo.sortIndex = {t['sort']};
         themes.add(themeInfo);
-        themesDict.put("Vice Night", themeInfo);
-
-        themeInfo = new ThemeInfo();
-        themeInfo.name = "Vice Day";
-        themeInfo.assetName = "vice_day.attheme";
-        themeInfo.previewBackgroundColor = 0xffFFF4FA;
-        themeInfo.previewInColor = 0xffffffff;
-        themeInfo.previewOutColor = 0xffD4116F;
-        themeInfo.sortIndex = 6;
-        themes.add(themeInfo);
-        themesDict.put("Vice Day", themeInfo);
-''')
+        themesDict.put("{t['key']}", themeInfo);
+''' for t in skins)
+    th.replace('        themes.add(themeInfo);\n        themesDict.put("Night", themeInfo);\n',
+               '        themes.add(themeInfo);\n        themesDict.put("Night", themeInfo);\n' + blocks)
+    dark = ' || '.join(f'"{t["key"]}".equals(name)' for t in skins if t['dark'])
+    light = ' || '.join(f'"{t["key"]}".equals(name)' for t in skins if not t['dark'])
     th.replace('if ("Dark Blue".equals(name) || "Night".equals(name)) {\n                isDark = DARK;',
-               'if ("Dark Blue".equals(name) || "Night".equals(name) || "Vice Night".equals(name)) {\n                isDark = DARK;')
+               f'if ("Dark Blue".equals(name) || "Night".equals(name) || {dark}) {{\n                isDark = DARK;')
     th.replace('"Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name)) {\n                isDark = LIGHT;',
-               '"Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name) || "Vice Day".equals(name)) {\n                isDark = LIGHT;')
+               f'"Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name) || {light}) {{\n                isDark = LIGHT;')
+    names = ''.join(f''' else if ("{t['key']}".equals(name)) {{
+                return uk.zjd.tgx.Brand.t("{t['ru']}", "{t['en']}");
+            }}''' for t in skins)
     th.replace('''            } else if ("Night".equals(name)) {
                 return getString(R.string.ThemeNight);
             }''', '''            } else if ("Night".equals(name)) {
                 return getString(R.string.ThemeNight);
-            } else if ("Vice Night".equals(name)) {
-                return uk.zjd.tgx.Brand.t("Vice ночь", "Vice Night");
-            } else if ("Vice Day".equals(name)) {
-                return uk.zjd.tgx.Brand.t("Vice день", "Vice Day");
-            }''')
+            }''' + names)
     th.save()
 
     # ---- first screen: our icon instead of Telegram's blue circle with the plane, the app name instead of the wordmark
@@ -381,10 +384,12 @@ def main():
                '            return;\n'
                '        }\n'
                '        uk.zjd.tgx.MeLink.created(this);\n'
+               '        uk.zjd.tgx.Skins.beforeCreate(this);\n'
                '        requestWindowFeature(Window.FEATURE_NO_TITLE);\n        setTheme(R.style.Theme_TMessages);\n')
     la.replace('    private boolean handleIntent(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {\n',
                '    private boolean handleIntent(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {\n'
-               '        uk.zjd.tgx.MeLink.normalize(intent);\n')
+               '        uk.zjd.tgx.MeLink.normalize(intent);\n'
+               '        uk.zjd.tgx.TestHooks.intent(this, intent);\n')
     la.replace('            if (layout.getFragmentStack().size() <= 1) {\n                onFinish();\n                finish();\n                return false;\n            }',
                '            if (layout.getFragmentStack().size() <= 1) {\n                onFinish();\n                uk.zjd.tgx.MeLink.beforeFinish(this);\n                finish();\n                return false;\n            }')
     la.save()
@@ -395,8 +400,14 @@ def main():
                'PendingIntent contentIntent = uk.zjd.tgx.MeLink.notification(ApplicationLoader.applicationContext, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);', count=2)
     nc.save()
     da = Src(up, 'TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java')
+    # the skin's live sky behind the main chat list (uk.zjd.tgx.SkinBackdrop): the first child of the content view
+    da.replace('        ContentView contentView = new ContentView(context);\n        fragmentView = contentView;\n',
+               '        ContentView contentView = new ContentView(context);\n        fragmentView = contentView;\n'
+               '        uk.zjd.tgx.SkinBackdrop.attach(contentView, folderId == 0 && communityId == 0 && !onlySelect'
+               ' && initialDialogsType == DIALOGS_TYPE_DEFAULT);\n')
     da.replace('                actionBar.setTitle(ssb, statusDrawable);\n                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);',
                '                actionBar.setTitle(ssb, statusDrawable);\n                uk.zjd.tgx.MeLink.decorate(actionBar, context);\n'
+               '                uk.zjd.tgx.TopPlate.attach(actionBar, context);\n'
                '                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);')
     da.replace('                    } else if (onlySelect || folderId != 0 || communityId != 0) {\n                        finishFragment();\n'
                '                    }\n                } else if (id == 1) {',

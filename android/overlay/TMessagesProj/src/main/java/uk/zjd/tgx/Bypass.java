@@ -215,13 +215,13 @@ public final class Bypass {
     public static String statusLine() {
         final int mode = getMode();
         final String m = mode == MODE_ALWAYS ? Brand.t("всегда", "always") : mode == MODE_OFF ? Brand.t("выключен", "off") : Brand.t("авто", "auto");
-        final String s = active ? Brand.t("сейчас через обход", "now via bypass") : Brand.t("сейчас напрямую", "now direct");
+        final String s = active ? Brand.t("сейчас через наши серверы", "now via our servers") : Brand.t("сейчас напрямую", "now direct");
         if (ourVpn) {
-            return Brand.t("Режим: ", "Mode: ") + m + " · " + Brand.t("включён наш VPN — Telegram идёт через него, обход не нужен",
-                    "our VPN is on — Telegram goes through it, no bypass needed");
+            return Brand.t("Режим: ", "Mode: ") + m + " · " + Brand.t("включён наш VPN — Telegram идёт через него",
+                    "our VPN is on — Telegram goes through it");
         }
         if (ctx != null && profileCount() == 0 && !Account.loggedIn(ctx)) {
-            return Brand.t("Войдите в аккаунт " + Account.title(ctx) + " — обход входит в подписку", "Sign in to " + Account.title(ctx) + " — the bypass is part of the subscription");
+            return Brand.t("Войдите в аккаунт " + Account.title(ctx) + " — стабильная связь входит в подписку", "Sign in to " + Account.title(ctx) + " — the stable connection is part of the subscription");
         }
         return Brand.t("Режим: ", "Mode: ") + m + " · " + s;
     }
@@ -245,6 +245,8 @@ public final class Bypass {
             } else {
                 connectingSince = 0;
             }
+            // our VPN carries Telegram, yet Telegram stays in «Connecting…»: ask the VPN to check its link (VpnWake)
+            VpnWake.tick(ctx, bg, ourVpn, connectingSince);
             if (mode == MODE_AUTO && !ourVpn) {
                 if (!active && connecting && !userProxyInUse() && now - connectingSince >= DIRECT_GRACE_MS
                         && profileCount() == 0 && mtprotoCount() == 0) {
@@ -300,8 +302,8 @@ public final class Bypass {
         note("offer: sign in for the bypass");
         new AlertDialog.Builder(f.getParentActivity())
                 .setTitle(Brand.t("Telegram не отвечает", "Telegram does not answer"))
-                .setMessage(Brand.t("Похоже, в этой сети он замедлен или заблокирован. Войдите в аккаунт " + names() + " — " + Brand.name + " включит обход сам.",
-                        "It looks slow or blocked on this network. Sign in to " + names() + " and " + Brand.name + " will turn the bypass on by itself."))
+                .setMessage(Brand.t("Похоже, в этой сети связь с ним нестабильна. Войдите в аккаунт " + names() + " — " + Brand.name + " сам подключится через наши серверы.",
+                        "The connection to it looks unstable on this network. Sign in to " + names() + " and " + Brand.name + " connects through our servers by itself."))
                 .setPositiveButton(Brand.t("Войти", "Sign in"), (d, w) -> f.presentFragment(new BypassActivity()))
                 .setNegativeButton(Brand.t("Не сейчас", "Not now"), null)
                 .show();

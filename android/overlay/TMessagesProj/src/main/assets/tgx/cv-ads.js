@@ -1,10 +1,10 @@
 /*!
- * Cloud VPN — рекламная плашка (формат ads.json: /root/remnawave-bedolaga-telegram-bot/app/ads/FORMAT.md). Без зависимостей.
+ * Cloud VPN — рекламная плашка (формат ads.json: /root/cetra-bot/app/ads/FORMAT.md). Без зависимостей.
  *
  *   CvAds.plate(el, { slot: 'cabinet.home', line: 'auto'|'vice'|'cloud', platform: 'auto'|'android'|'windows'|'web',
  *                     open: url => …, sources: [...], base: 'https://cabinet.zjd.uk/app/ads/', asset: url => url,
- *                     send: body => Promise<boolean>, clickVia: 'auto'|'counter'|'direct', look: 'auto'|'vice'|'ff7'|'plain' })
- *                                                                                                     → { destroy() }
+ *                     send: body => Promise<boolean>, clickVia: 'auto'|'counter'|'direct', look: 'auto'|'vice'|'ff7'|'plain',
+ *                     onShown: shown => … })                                                          → { destroy() }
  *   line — какие баннеры показывать (линия Vice или Cloud); look — оформление, по умолчанию по теме хоста (ниже).
  *   base — от чего считать пути картинок (по умолчанию наш сервер, а не адрес, откуда пришёл ads.json);
  *   send — своя отправка показов (тело — JSON-строка); clickVia: 'counter' — всегда click?s=слот (программа сама решит,
@@ -13,6 +13,10 @@
  * - Данные: https://cabinet.zjd.uk/app/ads/ads.json (свои адреса — sources), кэш на ttl секунд; без сети — последний кэш.
  *   Картинки — относительно ads.json; asset(url) — свой путь для них (строгий CSP, сеть через прокси приложения).
  * - Нет слота в slots или подходящих баннеров → плашки нет (el.hidden = true), без пустой рамки. Закрыть плашку нельзя.
+ *   Так же, если плашку выключили в панели для этой программы (клетка «приложение × линия × платформа»). Хосту:
+ *   не задавать el свой display (он перебьёт [hidden]) и не держать отступы на рамке вокруг el — тогда скрытая плашка
+ *   не оставляет пустого места. Узнать, видна ли она: onShown(true|false) после загрузки и событие 'cvads:shown'
+ *   на el (detail.shown) — например, чтобы убрать нижний отступ страницы под закреплённой плашкой.
  * - Ротация по правилам слота (interval ≥ 10 с, order weight | round, max), только пока плашка видна и вкладка активна;
  *   смена — кроссфейд 300 мс (без него при prefers-reduced-motion).
  * - Показ = баннер виден ≥ 50 % площади ≥ 1 с. Суммы копятся (localStorage) и уходят POST text/plain на hit не чаще раза
@@ -309,7 +313,14 @@
     if (o.replace !== false) host.innerHTML = '';
     wrap.appendChild(box);
     host.appendChild(wrap);
-    var imgMode = 'f', anyLegal = false;
+    var imgMode = 'f', anyLegal = false, shownNow = null;
+    function setShown(v) {
+      host.hidden = !v;
+      if (shownNow === v || destroyed) return;
+      shownNow = v;
+      try { if (o.onShown) o.onShown(v); } catch (e) { /* */ }
+      try { host.dispatchEvent(new G.CustomEvent('cvads:shown', { detail: { shown: v } })); } catch (e) { /* */ }
+    }
     function line() { return o.line === 'vice' || o.line === 'cloud' ? o.line : (isVice() ? 'vice' : 'cloud'); }
     function img(rel) { var u = /^https?:/.test(rel) ? rel : (o.base || BASE) + rel; return o.asset ? o.asset(u) : u; }
     function paintBox() { box.className = 'cvad cvad--' + p.format + ' cvad--' + lookOf(o, line()) + (isDay() ? ' cvad--day' : ''); fit(); }
@@ -470,15 +481,15 @@
       feed = f;
       if (f.data.hit) hitUrl = o.hit || f.data.hit;
       p = plan(f.data, slot, line(), platformOf(o));
-      if (!p) { host.hidden = true; return; }
+      if (!p) { setShown(false); return; }
       anyLegal = p.ads.some(function (a) { var m = a.mark || {}; return !!(m.advertiser || m.erid); });
-      host.hidden = false;
+      setShown(true);
       paintBox();
       render(pick(p, null, slot));
       edges();
       G.addEventListener('resize', edges);
       if (io) io.observe(box); else { visible = true; armImpression(); schedule(); }
-    }, function () { host.hidden = true; });
+    }, function () { setShown(false); });
     return {
       el: box,
       destroy: function () {

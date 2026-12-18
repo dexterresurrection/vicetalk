@@ -67,13 +67,12 @@ public class AppsActivity extends BaseFragment {
                 return true;
             }
         });
-        final boolean dark = Theme.isCurrentThemeDark();
-        final String theme = Brand.isVice() ? (dark ? "vice-night" : "vice-day") : (dark ? "dark" : "light");
-        web.loadUrl("file:///android_asset/tgx/apps.html?line=" + Brand.line + "&theme=" + theme
+        // the page follows the app's skin (kit: ?cv_theme=&cv_season=&cv_skin=, CvHostSkin.withAll), no choice of its own;
+        // one of Telegram's own themes — the page as before (light / dark), no holiday
+        final String url = "file:///android_asset/tgx/apps.html?line=" + Brand.line + "&theme=" + Skins.pageTheme()
                 + "&slot=" + Uri.encode(Brand.json.optString("ads_slot", "talk.settings"))
-                + "&current=" + Uri.encode(Brand.product) + "&lang=" + (Brand.ru() ? "ru" : "en")
-                // New Year theme (Settings → Theme): the page follows the app, it has no holiday choice of its own
-                + "&cv_season=" + (ThemePicker.festive() ? "xmas" : "none"));
+                + "&current=" + Uri.encode(Brand.product) + "&lang=" + (Brand.ru() ? "ru" : "en");
+        web.loadUrl(Skins.current() != null ? Skins.withAll(url) : url + "&cv_season=none");
         // the plates end above the navigation bar and the rounded corners of the screen
         final FrameLayout box = new FrameLayout(context);
         box.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));

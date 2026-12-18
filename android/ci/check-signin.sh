@@ -13,7 +13,7 @@ wait_ui() {   # wait_ui <regex> <seconds>
 }
 start_app() { adb shell am force-stop $PKG; adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 open_bypass() {   # the button of the first screen
-  tap_text "(bypass|обход блокировок)" 40
+  tap_text "(always connected|всегда на связи)" 40
 }
 signin_check() {
   adb uninstall $PKG >/dev/null 2>&1
@@ -33,9 +33,9 @@ signin_check() {
   if wait_log "sign-in: done" 30 >/dev/null; then ok "sign-in by the code: done"; else bad "sign-in by the code"; fi
   if wait_log "profiles: 1 xray" 20 >/dev/null; then ok "sign-in: bypass servers of the account arrived"; else bad "sign-in: no bypass servers"; fi
   if wait_log "telegram state 3 \(bypass\)" 90 >/dev/null; then ok "sign-in: Telegram connected through the account's bypass"; else bad "sign-in: no connection through the account's bypass"; fi
-  tap_text "refresh bypass servers" 20; sleep 5
+  tap_text "refresh servers" 20; sleep 5
   if [ "$(cab 'refresh ok rotate=True')" -ge 1 ]; then ok "session renewed with rotate"; else bad "refresh without rotate"; fi
-  tap_text "refresh bypass servers|servers refreshed" 20; sleep 5
+  tap_text "refresh servers|servers refreshed" 20; sleep 5
   if [ "$(cab 'refresh ok rotate=True')" -ge 2 ] && [ "$(cab 'refresh 401')" -eq 0 ]; then ok "the rotated token is the one used next"; else bad "rotated token not used"; fi
   tap_text "sign out" 20; sleep 2
   # ---- donors: one of our account, an older one, another service, a fake with a wrong certificate
@@ -78,7 +78,7 @@ signin_check() {
   if [ "$(cabv .)" -eq 0 ]; then ok "Vice over Cloud: nothing went to the Vice cabinet"; else bad "Vice over Cloud: requests to the Vice cabinet"; fi
   shot signin-vice-cloud
   tap_text "sign out" 20
-  if wait_ui "Bypass servers: 0" 15; then ok "sign-out: the bypass servers are gone"; else bad "sign-out: servers stayed"; fi
+  if wait_ui "Servers: 0" 15; then ok "sign-out: the bypass servers are gone"; else bad "sign-out: servers stayed"; fi
   if wait_ui "Vice VPN account .@vicevpnrobot." 10 && ui_has "Cloud VPN account .@CloudVPNsafebot."; then ok "Vice: the choice of two accounts"; else bad "Vice: no choice of account"; fi
   shot signin-choice
   adb logcat -c

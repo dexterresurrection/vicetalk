@@ -9,10 +9,17 @@
  *   CvApps.list(data, opts)  — список продуктов для линии и платформы (для своих интерфейсов).
  *
  * Линия «vice»: Vice-версия продукта, если она выложена, иначе Cloud (пары — lines.vice в downloads.json; '' — пары
- * нет, только Vice); линия «cloud»: Cloud-продукты. Внизу окна — переход на другую линию.
+ * нет, только Vice); линия «cloud»: Cloud-продукты — только при originals: true (владелец 04.12.2026: развиваем только Vice,
+ * Cloud — тема), тогда же внизу окна переход на другую линию. Без originals список всегда Vice, линия влияет только на вид.
+ * Порядок — lines.order (ключи по списку владельца, первым Vice VPN; нет — прежний ORDER); lines.archived — программы из
+ * архива: без originals не показываются, с originals — в конце списка («Линейка и слова», 15.12.2026).
  * Платформа: android — только APK, windows — exe/zip, web — всё. Текущее приложение (current) не показывается.
- * Ссылки — три источника, как в боте: GitHub, РУ Зеркало (бакет), наш сервер. На Android внутри WebView (inWebView: true)
- * ссылка идёт через https://cabinet.zjd.uk/app/get.html?u=…, чтобы APK скачался во внешнем браузере.
+ * Ссылка — одна (владелец 04.12.2026): https://cabinet.zjd.uk/app/get.html?p=<продукт>&f=<вид> — страница сама проверяет,
+ * открывается ли у человека GitHub (≤ 3 с), и ведёт туда или на РУ-зеркало; во встроенном браузере Telegram/WebView отдаёт APK
+ * внешнему браузеру. Наш сервер — только при admin: true (строка «Наш сервер (админ)»).
+ *   CvApps.source(file, data, { vpn }) — Promise с адресом файла для своей загрузки (автообновление): VPN включён → GitHub,
+ *     иначе проба GitHub из downloads.json (probe) → GitHub или РУ-зеркало. CvApps.oneLink(key, file) — та самая одна ссылка.
+ * downloads.json и значки — из РУ-бакета (открывается из России без VPN), запасной путь — наш сервер.
  * open(url) — как открыть ссылку (WebView2: системный браузер через свой мост); по умолчанию — новое окно.
  * sources: ['/api/apps/downloads.json'] — свои адреса downloads.json вместо наших (строгий CSP, своя сеть через прокси);
  * asset: (url) => url — через неё проходят все адреса картинок (например, '/api/apps/img?u=' + encodeURIComponent(url)).
@@ -27,34 +34,37 @@
   if (G.CvApps) return;
   var doc = G.document;
 
-  // Только наш сервер: у запасного адреса в бакете нет CORS, из браузера и WebView он не читается (запасной путь есть
-  // в Kotlin-версии, CvAppsData.kt). Свои адреса — опцией sources. Без адресов бакета файл годится и для публичных репозиториев.
+  // Сначала РУ-бакет (CORS открыт 04.12.2026, открывается из России без VPN), потом наш сервер. Свои адреса — опцией sources.
+  var BUCKET = '';   // копия для открытого репозитория: всё с нашего сервера
   var SOURCES = ['https://cabinet.zjd.uk/app/downloads.json'];
-  var BASE = 'https://cabinet.zjd.uk/app/';
+  var BASE = 'https://cabinet.zjd.uk/app/';                       // значки (scriptctl/sync_app_icons.py)
+  var BASE_SERVER = 'https://cabinet.zjd.uk/app/';  // запасной адрес значков
   var GET = 'https://cabinet.zjd.uk/app/get.html';
+  var PROBE = { github: 'https://github.com/dexterresurrection/cloudvpn-downloads/releases/download/probe/probe.txt', ms: 3000 };
   var CACHE_KEY = 'cv_apps_downloads_v1';
   var DAY = 24 * 3600 * 1000;
   // порядок Cloud-продуктов (как на странице загрузок и в боте)
   var ORDER = ['app', 'windows', 'zapret', 'social', 'social-win', 'messenger', 'messenger-win', 'mail', 'mail-win',
-    'wallet', 'love', 'addon', 'cloudbrowser', 'browser-android', 'chihua', 'torrent', 'pass', 'pass-win', 'talk', 'talk-win'];
+    'wallet', 'love', 'addon', 'cloudbrowser', 'browser-android', 'chihua', 'torrent', 'pass', 'pass-win', 'talk', 'talk-win', 'ai', 'ai-win'];
   // запасные пары, если в downloads.json нет lines.vice
   var VICE_PAIRS = { 'vice-vpn': 'app', 'vice-vpn-win': 'windows', 'vice-zapret': 'zapret', 'vice-club': 'social',
     'vice-club-win': 'social-win', 'vice-messenger': 'messenger', 'vice-messenger-win': 'messenger-win', 'vice-mail': 'mail',
     'vice-mail-win': 'mail-win', 'vice-wallet': 'wallet', 'vice-addon': 'addon', 'vice-browser': 'cloudbrowser',
     'vice-browser-android': 'browser-android', miami: 'chihua', 'vice-wave': '', 'vice-wave-win': '', 'vice-love': 'love',
     'vice-torrent': 'torrent', 'vice-pass': 'pass', 'vice-pass-win': 'pass-win',
-    'vice-talk': 'talk', 'vice-talk-win': 'talk-win' };
+    'vice-talk': 'talk', 'vice-talk-win': 'talk-win', 'vice-ai': 'ai', 'vice-ai-win': 'ai-win' };
   var ICON_CLOUD = { app: 'cloudvpn-icon.png', windows: 'cloudvpn-icon.png', zapret: 'zapret/icon.png', social: 'social/icon.png',
     'social-win': 'social/icon.png', messenger: 'messenger/icon.png', 'messenger-win': 'messenger/icon.png', mail: 'mail/icon.png',
     'mail-win': 'mail/icon.png', wallet: 'wallet/icon.png', addon: 'extension-icon.png', cloudbrowser: 'cloudbrowser/icon.png',
     'browser-android': 'cloudbrowser/icon.png', chihua: 'chihua/icon.png', love: 'love/icon.png', torrent: 'torrent/icon.png',
-    pass: 'pass/icon.png', 'pass-win': 'pass/icon.png', talk: 'talk/icon.png', 'talk-win': 'talk/icon.png' };
+    pass: 'pass/icon.png', 'pass-win': 'pass/icon.png', talk: 'talk/icon.png', 'talk-win': 'talk/icon.png',
+    ai: 'ai/icon.png', 'ai-win': 'ai/icon.png' };
   var ICON_VICE = { 'vice-vpn': 'vice-vpn', 'vice-vpn-win': 'vice-vpn', 'vice-addon': 'vice-vpn', 'vice-zapret': 'vice-zapret',
     'vice-club': 'vice-club', 'vice-club-win': 'vice-club', 'vice-messenger': 'vice-messenger', 'vice-messenger-win': 'vice-messenger',
     'vice-mail': 'vice-mail', 'vice-mail-win': 'vice-mail', 'vice-wallet': 'vice-wallet', 'vice-browser': 'vice-browser',
     'vice-browser-android': 'vice-browser', miami: 'miami', 'vice-wave': 'vice-wave', 'vice-wave-win': 'vice-wave', 'vice-love': 'vice-love',
     'vice-torrent': 'vice-torrent', 'vice-pass': 'vice-pass', 'vice-pass-win': 'vice-pass',
-    'vice-talk': 'vice-talk', 'vice-talk-win': 'vice-talk' };
+    'vice-talk': 'vice-talk', 'vice-talk-win': 'vice-talk', 'vice-ai': 'vice-ai', 'vice-ai-win': 'vice-ai' };
 
   var T = {
     ru: { vice: 'Vice apps', cloud: 'Наши приложения', sub: 'Все наши приложения — скачать', title: 'Наши приложения',
@@ -145,7 +155,8 @@
   /** Продукты для линии и платформы: [{ key, title, version, files, icon }] */
   function list(data, o) {
     o = o || {};
-    var prods = data.products || {}, line = lineOf(o), platform = platformOf(o);
+    // только линия Vice (владелец 04.12.2026: Cloud — тема, а не отдельные программы); Cloud-продукты — при originals: true
+    var prods = data.products || {}, line = o.originals ? lineOf(o) : 'vice', platform = platformOf(o);
     var pairs = (data.lines && data.lines.vice) || VICE_PAIRS;
     var cur = {}; [].concat(o.current || []).forEach(function (k) { cur[k] = 1; });
     var viceOf = {}, keys = [];
@@ -159,23 +170,63 @@
     });
     if (line === 'vice') for (var only in pairs) if (!pairs[only] && published(prods[only])) keys.push(only);
     var out = [];
-    keys.forEach(function (key) {
+    arrange(keys, data, o.originals).forEach(function (key) {
       if (cur[key] || cur[pairs[key]] || cur[viceOf[key]]) return;
       var p = prods[key], files = (p.files || []).filter(function (f) { return fileFits(f, platform); });
       if (!files.length) return;
       var vice = !!isVice[key];
       out.push({ key: key, title: String(p.title || key).replace(/^[^\wА-Яа-яЁё]+\s*/u, ''), emoji: (String(p.title || '').match(/^\S+/) || [''])[0],
         version: p.version || '', files: files, vice: vice,
-        icon: asset(o, vice ? BASE + 'vice/' + (ICON_VICE[key] || key) + '-256.png' : BASE + (ICON_CLOUD[key] || 'cloudvpn-icon.png')) });
+        icon: asset(o, (vice ? BASE + 'vice/' + (ICON_VICE[key] || key) + '-256.png' : BASE + (ICON_CLOUD[key] || 'cloudvpn-icon.png'))),
+        icon2: asset(o, (vice ? BASE_SERVER + 'vice/' + (ICON_VICE[key] || key) + '-256.png' : BASE_SERVER + (ICON_CLOUD[key] || 'cloudvpn-icon.png'))) });
     });
     return out;
+  }
+
+  /** Порядок lines.order (ключи вне его — после, в прежнем порядке); архив lines.archived — без originals убран, с ним — в конце. */
+  function arrange(keys, data, originals) {
+    var L = data.lines || {}, order = Array.isArray(L.order) ? L.order : [], arch = {}, rank = {};
+    (Array.isArray(L.archived) ? L.archived : []).forEach(function (k) { arch[k] = 1; });
+    order.forEach(function (k, i) { if (!(k in rank)) rank[k] = i; });
+    var sorted = keys.map(function (k, i) { return { k: k, r: k in rank ? rank[k] : order.length + i }; })
+      .sort(function (a, b) { return a.r - b.r; }).map(function (x) { return x.k; });
+    var live = sorted.filter(function (k) { return !arch[k]; });
+    return originals ? live.concat(sorted.filter(function (k) { return arch[k]; })) : live;
   }
 
   function asset(o, url) { return o && typeof o.asset === 'function' ? o.asset(url) : url; }
 
   function linkFor(url, name, o) {
-    if (o.inWebView && /\.apk$/i.test(name || '')) return GET + '?u=' + encodeURIComponent(url) + '&n=' + encodeURIComponent(name || '');
+    if (o && o.inWebView && /\.apk$/i.test(name || '')) return GET + '?u=' + encodeURIComponent(url) + '&n=' + encodeURIComponent(name || '');
     return url;
+  }
+  /** Одна ссылка на файл продукта: страница сама выберет GitHub или РУ-зеркало. */
+  function oneLink(key, f) {
+    return GET + '?p=' + encodeURIComponent(key) + (f && f.flavor ? '&f=' + encodeURIComponent(f.flavor) : '');
+  }
+  /** GitHub открывается? no-cors: удачный ответ непрозрачен, блокировка — ошибка, дольше ms — «нет». */
+  function probe(p) {
+    p = p || PROBE;
+    if (!G.fetch || !p.github) return Promise.resolve(false);
+    return new Promise(function (res) {
+      var done = false, ctl = G.AbortController ? new G.AbortController() : null;
+      var end = function (v) { if (done) return; done = true; if (!v && ctl) try { ctl.abort(); } catch (e) { /* */ } res(v); };
+      setTimeout(function () { end(false); }, +p.ms || 3000);
+      try {
+        G.fetch(p.github + (p.github.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(), { mode: 'no-cors', cache: 'no-store',
+          credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl ? ctl.signal : undefined, cvSilent: true })
+          .then(function () { end(true); }, function () { end(false); });
+      } catch (e) { end(false); }
+    });
+  }
+  /** Адрес файла для своей загрузки (автообновление, «Скачать» внутри программы). Наш сервер — только admin: true и
+   *  только если нет ни GitHub, ни зеркала. opts.vpn: true — включён VPN (наш или любой) → GitHub без пробы. */
+  function source(f, data, opts) {
+    opts = opts || {};
+    var gh = f && f.github, bk = f && f.bucket;
+    if (!gh || !bk) return Promise.resolve(gh || bk || (opts.admin && f && f.server) || '');
+    if (opts.vpn) return Promise.resolve(gh);
+    return probe(data && data.probe).then(function (yes) { return yes ? gh : bk; });
   }
 
   // ── стили ──
@@ -239,7 +290,13 @@
     img.alt = '';
     img.loading = 'lazy';
     img.src = it.icon;
-    img.onerror = function () { var f = el('span', 'cva-emo', it.emoji || '•'); if (img.parentNode) img.parentNode.replaceChild(f, img); };
+    var second = false;
+    img.onerror = function () {
+      // значок из бакета не открылся — пробуем наш сервер, потом эмодзи. Сравнивать img.src с icon2 нельзя: src всегда
+      // абсолютный, а asset() программы может дать относительный путь (торрент: api/svc/img?u=…) — значок грузился бы без конца.
+      if (it.icon2 && !second) { second = true; img.src = it.icon2; return; }
+      var f = el('span', 'cva-emo', it.emoji || '•'); if (img.parentNode) img.parentNode.replaceChild(f, img);
+    };
     return img;
   }
 
@@ -276,6 +333,7 @@
     doc.addEventListener('keydown', onKey);
     back.addEventListener('click', function (e) { if (e.target === back) close(); });
     x.onclick = close;
+    if (!o.originals) sw.style.display = 'none';   // «Оригинальные версии» — только при originals: true
     sw.onclick = function () { var o2 = {}; for (var k in o) o2[k] = o[k]; o2.line = line === 'vice' ? 'cloud' : 'vice'; open(o2); };
     function go(url) {
       if (o.open) o.open(url);
@@ -283,7 +341,7 @@
     }
     function render(data) {
       body.innerHTML = '';
-      var items = list(data, { line: line, platform: o.platform, current: o.current, asset: o.asset });
+      var items = list(data, { line: line, platform: o.platform, current: o.current, asset: o.asset, originals: o.originals });
       if (!items.length) { body.appendChild(el('div', 'cva-note', t.empty)); return; }
       items.forEach(function (it) {
         var row = el('div', 'cva-item'), mid = el('div'), btn = el('button', 'cva-dl', t.download);
@@ -296,10 +354,13 @@
         it.files.forEach(function (f) {
           if (it.files.length > 1) files.appendChild(el('div', 'cva-file', f.label || f.name));
           var src = el('div', 'cva-src');
-          [['github', t.github], ['bucket', t.bucket], ['server', t.server]].forEach(function (s) {
-            if (!f[s[0]]) return;
-            var a = el('a', '', s[1]);
-            a.href = linkFor(f[s[0]], f.name, o);
+          // одна ссылка (владелец 04.12.2026): GitHub или РУ-зеркало выбирает страница; наш сервер — только админам
+          var links = [[t.download, f.github || f.bucket ? oneLink(it.key, f) : '']];
+          if (o.admin && f.server) links.push([t.server + (lang(o) === 'en' ? ' (admin)' : ' (админ)'), linkFor(f.server, f.name, o)]);
+          links.forEach(function (s) {
+            if (!s[1]) return;
+            var a = el('a', '', s[0]);
+            a.href = s[1];
             a.target = '_blank';
             a.rel = 'noopener';
             a.onclick = function (e) { e.preventDefault(); go(a.href); };
@@ -331,9 +392,15 @@
       b.className = 'cva-plate ' + lookCls(o, line);
       b.innerHTML = '';
       var st = el('span', 'cva-stack');
-      var icons = line === 'vice' ? ['miami', 'vice-vpn', 'vice-wallet'].map(function (k) { return BASE + 'vice/' + k + '-64.png'; })
-        : ['cloudvpn-icon-64.png', 'messenger/icon.png', 'wallet/icon.png'].map(function (k) { return BASE + k; });
-      icons.forEach(function (u) { var i = el('img'); i.alt = ''; i.src = asset(o, u); i.onerror = function () { i.style.visibility = 'hidden'; }; st.appendChild(i); });
+      var icons = line === 'vice' ? ['miami', 'vice-vpn', 'vice-wallet'].map(function (k) { return 'vice/' + k + '-64.png'; })
+        : ['cloudvpn-icon-64.png', 'messenger/icon.png', 'wallet/icon.png'];
+      // из бакета, при ошибке — с нашего сервера (маленьких -64 в бакете до 15.12.2026 не было: в торренте, который идёт
+      // мимо VPN, плашка оставалась без значков), потом значок просто прячется
+      icons.forEach(function (k) {
+        var i = el('img'), second = false; i.alt = ''; i.src = asset(o, BASE + k);
+        i.onerror = function () { if (!second) { second = true; i.src = asset(o, BASE_SERVER + k); return; } i.style.visibility = 'hidden'; };
+        st.appendChild(i);
+      });
       var txt = el('span');
       txt.appendChild(el('b', '', line === 'vice' ? t.vice : t.cloud));
       txt.appendChild(el('small', '', t.sub));
@@ -355,6 +422,7 @@
     return { el: b, repaint: paint, destroy: function () { if (mo) mo.disconnect(); if (b.parentNode) b.parentNode.removeChild(b); } };
   }
 
-  G.CvApps = { plate: plate, open: open, load: load, list: list, linkFor: linkFor, _pairs: VICE_PAIRS, _order: ORDER };
+  G.CvApps = { plate: plate, open: open, load: load, list: list, linkFor: linkFor, oneLink: oneLink, source: source, probe: probe,
+    _pairs: VICE_PAIRS, _order: ORDER };
   if (typeof module !== 'undefined' && module.exports) module.exports = G.CvApps;
 })();

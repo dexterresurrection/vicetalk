@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Top plate</title>
+<!-- Плашка в верхней строке списка чатов Telegram, между значком Vice Me и «⋯» (uk.zjd.tgx.TopPlate, владелец 15.12.2026):
+     место talk.top, низкая полоса 6:1. Только плашка: фон прозрачный, отступов нет — их делает приложение. -->
+<style>
+  :root { --cvp-bg:#ffffff; --cvp-surface:#f3f4f7; --cvp-fg:#1b1d22; --cvp-edge:#d9dce3; --cvp-accent:#3d7be8; --cvp-on-accent:#fff; }
+  html.dark { --cvp-bg:#17191e; --cvp-surface:#22252c; --cvp-fg:#eceef3; --cvp-edge:#33373f; --cvp-accent:#5a9bf5; --cvp-on-accent:#fff; }
+  html, body { margin:0; padding:0; background:transparent; overflow:hidden; }
+  body { color:var(--cvp-fg); font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif; }
+  #ad { margin:0; }
+  /* тема оформления приложения (?cv_skin=, кит cv-skins.css): плашка — стекло темы; фона у страницы нет */
+  html.cv-skin.tgx-skin { --cvp-bg:transparent; --cvp-surface:var(--sk-glass); --cvp-fg:var(--sk-text); --cvp-edge:var(--sk-accent);
+    --cvp-accent:var(--sk-accent); --cvp-on-accent:var(--sk-on-accent); }
+</style>
+<link rel="stylesheet" href="cv-skins.css">
+<script src="cv-theme.js"></script>
+<script src="cv-xmas.js"></script>
+<script src="cv-skins.js"></script>
+</head>
+<body>
+<div id="ad" hidden></div>
+<script src="cv-ads.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var theme = q.get('theme') || 'light', line = q.get('line') || 'cloud';
+  var html = document.documentElement;
+  theme.split(' ').forEach(function (c) { html.classList.add(c); });
+  if (theme.indexOf('vice') === 0) html.classList.add('vice');
+  if (CvSkins.hosted()) html.classList.add('tgx-skin');
+  var open = function (u) { location.href = u; };   // WebViewClient opens http(s) links in the browser
+  var el = document.getElementById('ad');
+  var src = q.get('ads_src');   // only the emulator check passes it (test build): a local ads.json
+  // высота плашки → приложению (строка консоли «tgx-top <px>»; 0 — баннера нет или плашка выключена в панели)
+  var last = -1;
+  function report() {
+    var h = el.hidden ? 0 : Math.ceil(el.getBoundingClientRect().height);
+    if (h !== last) { last = h; console.log('tgx-top ' + h); }
+  }
+  var o = { slot: q.get('slot') || 'talk.top', line: line, platform: 'android', open: open, edge: false, onShown: report };
+  if (src) { o.sources = [src]; o.base = src.replace(/[^/]*$/, ''); }
+  CvAds.plate(el, o);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(report).observe(document.body);
+  setInterval(report, 700);
+  report();
+})();
+</script>
+</body>
+</html>

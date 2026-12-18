@@ -1,0 +1,262 @@
+/*!
+ * Cloud VPN / Vice — 12 тем оформления (cv-skins.js). Переменные темы — --sk-* на <html class="cv-skin cv-skin-<id>">:
+ *   --sk-sky (градиент неба), --sk-sky-top, --sk-sky-bottom, --sk-accent, --sk-accent2, --sk-on-accent,
+ *   --sk-glass (цвет стекла), --sk-glass-bg (фон окна), --sk-border (градиент рамки), --sk-border-w, --sk-text, --sk-dim, --sk-dot.
+ * Окно в стиле темы — класс cvsk-win (стекло + рамка-градиент). Фон страницы — CvSkins.background() (слой под содержимым:
+ * <html> и <body> становятся прозрачными, свои непрозрачные подложки программа снимает сама).
+ * Картинки сцен cv-skins.js берёт рядом с собой (skins-art/, xmas-art/). Блок <skins> генерирует skins/build_skins.py.
+ */
+/* <skins> */
+html.cv-skin-vice-night, .cv-skin-scope-vice-night {
+  --sk-sky: linear-gradient(180deg, #07041c, #1e0b55, #5a137f, #c21fb0, #ff2bd6, #ff7a1a);
+  --sk-sky-top: #07041c;
+  --sk-sky-bottom: #ff7a1a;
+  --sk-accent: #ff2bd6;
+  --sk-accent2: #00e5ff;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(20,10,51,0.878);
+  --sk-glass-bg: linear-gradient(rgba(20,10,51,0.878), rgba(20,10,51,0.878));
+  --sk-border: linear-gradient(135deg, #ff2bd6, #ff7a1a, #00e5ff);
+  --sk-border-w: 1.6px;
+  --sk-text: #f5ecff;
+  --sk-dim: #c9b6e8;
+  --sk-dot: linear-gradient(135deg, #c21fb0, #ff2bd6 55%, #00e5ff);
+  color-scheme: dark;
+}
+html.cv-skin-vice-day, .cv-skin-scope-vice-day {
+  --sk-sky: linear-gradient(180deg, #0fb4ff, #3fcfff, #9feaff, #e6fbff);
+  --sk-sky-top: #0fb4ff;
+  --sk-sky-bottom: #e6fbff;
+  --sk-accent: #ff2e93;
+  --sk-accent2: #18c4ff;
+  --sk-on-accent: #ffffff;
+  --sk-glass: rgba(255,251,244,0.922);
+  --sk-glass-bg: linear-gradient(rgba(255,251,244,0.922), rgba(255,251,244,0.922));
+  --sk-border: linear-gradient(135deg, #18c4ff, #ff6fb0, #ffc83d);
+  --sk-border-w: 1.6px;
+  --sk-text: #1a0a33;
+  --sk-dim: #5a4a7a;
+  --sk-dot: linear-gradient(135deg, #9feaff, #ff2e93 55%, #18c4ff);
+  color-scheme: light;
+}
+html.cv-skin-vice-sunset, .cv-skin-scope-vice-sunset {
+  --sk-sky: linear-gradient(180deg, #1a0633, #4a0f55, #a3236e, #f0457a, #ff8a3d, #ffc46b);
+  --sk-sky-top: #1a0633;
+  --sk-sky-bottom: #ffc46b;
+  --sk-accent: #ff8a3d;
+  --sk-accent2: #ff2b8a;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(42,13,51,0.878);
+  --sk-glass-bg: linear-gradient(rgba(42,13,51,0.878), rgba(42,13,51,0.878));
+  --sk-border: linear-gradient(135deg, #ffc46b, #ff8a3d, #ff2b8a);
+  --sk-border-w: 1.6px;
+  --sk-text: #fff1e6;
+  --sk-dim: #f0c4b8;
+  --sk-dot: linear-gradient(135deg, #f0457a, #ff8a3d 55%, #ff2b8a);
+  color-scheme: dark;
+}
+html.cv-skin-vice-ocean, .cv-skin-scope-vice-ocean {
+  --sk-sky: linear-gradient(180deg, #010814, #04203d, #073b5c, #0b5f7a, #1f9aa3, #5fd8cf);
+  --sk-sky-top: #010814;
+  --sk-sky-bottom: #5fd8cf;
+  --sk-accent: #19e3c8;
+  --sk-accent2: #3fa9ff;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(4,26,46,0.878);
+  --sk-glass-bg: linear-gradient(rgba(4,26,46,0.878), rgba(4,26,46,0.878));
+  --sk-border: linear-gradient(135deg, #19e3c8, #3fa9ff, #7c5cff);
+  --sk-border-w: 1.6px;
+  --sk-text: #e8fbff;
+  --sk-dim: #a9d6e0;
+  --sk-dot: linear-gradient(135deg, #0b5f7a, #19e3c8 55%, #3fa9ff);
+  color-scheme: dark;
+}
+html.cv-skin-vice-noir, .cv-skin-scope-vice-noir {
+  --sk-sky: linear-gradient(180deg, #020106, #06040f, #0d0820, #1e0b33, #3a0d3f, #6e1240);
+  --sk-sky-top: #020106;
+  --sk-sky-bottom: #6e1240;
+  --sk-accent: #ff2e63;
+  --sk-accent2: #00e5ff;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(7,6,12,0.902);
+  --sk-glass-bg: linear-gradient(rgba(7,6,12,0.902), rgba(7,6,12,0.902));
+  --sk-border: linear-gradient(135deg, #ff2e63, #f4c552, #00e5ff);
+  --sk-border-w: 1.6px;
+  --sk-text: #f4f1fa;
+  --sk-dim: #b7afc9;
+  --sk-dot: linear-gradient(135deg, #1e0b33, #ff2e63 55%, #00e5ff);
+  color-scheme: dark;
+}
+html.cv-skin-vice-tropics, .cv-skin-scope-vice-tropics {
+  --sk-sky: linear-gradient(180deg, #19b6e8, #5fd6ee, #b8f0e8, #fff0c8);
+  --sk-sky-top: #19b6e8;
+  --sk-sky-bottom: #fff0c8;
+  --sk-accent: #ff4f8b;
+  --sk-accent2: #14b88a;
+  --sk-on-accent: #ffffff;
+  --sk-glass: rgba(255,253,246,0.922);
+  --sk-glass-bg: linear-gradient(rgba(255,253,246,0.922), rgba(255,253,246,0.922));
+  --sk-border: linear-gradient(135deg, #14b88a, #ff7bb0, #ffd45e);
+  --sk-border-w: 1.6px;
+  --sk-text: #0f2a22;
+  --sk-dim: #4c6a5e;
+  --sk-dot: linear-gradient(135deg, #b8f0e8, #ff4f8b 55%, #14b88a);
+  color-scheme: light;
+}
+html.cv-skin-vice-xmas-night, .cv-skin-scope-vice-xmas-night {
+  --sk-sky: linear-gradient(180deg, #07041c, #1a0b4a, #3a0f5e);
+  --sk-sky-top: #07041c;
+  --sk-sky-bottom: #3a0f5e;
+  --sk-accent: #ff2e63;
+  --sk-accent2: #18e08a;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(20,10,51,0.878);
+  --sk-glass-bg: linear-gradient(rgba(20,10,51,0.878), rgba(20,10,51,0.878));
+  --sk-border: linear-gradient(135deg, #ff2e63, #ffc83d, #18e08a);
+  --sk-border-w: 1.6px;
+  --sk-text: #f5ecff;
+  --sk-dim: #c9b6e8;
+  --sk-dot: linear-gradient(135deg, #1a0b4a, #ff2e63 55%, #18e08a);
+  color-scheme: dark;
+}
+html.cv-skin-vice-xmas-day, .cv-skin-scope-vice-xmas-day {
+  --sk-sky: linear-gradient(180deg, #0fb4ff, #7fe3ff, #fff3e2);
+  --sk-sky-top: #0fb4ff;
+  --sk-sky-bottom: #fff3e2;
+  --sk-accent: #d01e3a;
+  --sk-accent2: #0c7f45;
+  --sk-on-accent: #ffffff;
+  --sk-glass: rgba(255,251,244,0.922);
+  --sk-glass-bg: linear-gradient(rgba(255,251,244,0.922), rgba(255,251,244,0.922));
+  --sk-border: linear-gradient(135deg, #d01e3a, #ffc83d, #0c7f45);
+  --sk-border-w: 1.6px;
+  --sk-text: #1a0a33;
+  --sk-dim: #5a4a7a;
+  --sk-dot: linear-gradient(135deg, #7fe3ff, #d01e3a 55%, #0c7f45);
+  color-scheme: light;
+}
+html.cv-skin-dark, .cv-skin-scope-dark {
+  --sk-sky: linear-gradient(180deg, #000301, #010804, #031209, #041a0d);
+  --sk-sky-top: #000301;
+  --sk-sky-bottom: #041a0d;
+  --sk-accent: #2caf08;
+  --sk-accent2: #4ddf30;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(2,11,5,0.902);
+  --sk-glass-bg: linear-gradient(rgba(2,11,5,0.902), rgba(2,11,5,0.902));
+  --sk-border: linear-gradient(135deg, #1f7a12, #4ddf30, #1f7a12);
+  --sk-border-w: 1.6px;
+  --sk-text: #ddffd4;
+  --sk-dim: #8fc98a;
+  --sk-dot: linear-gradient(135deg, #031209, #2caf08 55%, #4ddf30);
+  color-scheme: dark;
+}
+html.cv-skin-ff7, .cv-skin-scope-ff7 {
+  --sk-sky: linear-gradient(180deg, #02040f, #050a24, #08113a, #0b1850);
+  --sk-sky-top: #02040f;
+  --sk-sky-bottom: #0b1850;
+  --sk-accent: #7fd1ff;
+  --sk-accent2: #7cffcb;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(16,31,110,0.941);
+  --sk-glass-bg: linear-gradient(180deg, rgba(66,102,200,.941), rgba(16,31,110,.941));
+  --sk-border: linear-gradient(135deg, #e2e6f1, #969cb2, #e2e6f1);
+  --sk-border-w: 2.5px;
+  --sk-text: #f2f4fa;
+  --sk-dim: #a9b6dd;
+  --sk-dot: linear-gradient(135deg, #08113a, #7fd1ff 55%, #7cffcb);
+  color-scheme: dark;
+}
+html.cv-skin-xmas-night, .cv-skin-scope-xmas-night {
+  --sk-sky: linear-gradient(180deg, #050a1c, #0a1a3a, #12305a);
+  --sk-sky-top: #050a1c;
+  --sk-sky-bottom: #12305a;
+  --sk-accent: #ff4d63;
+  --sk-accent2: #f4c552;
+  --sk-on-accent: #0b0616;
+  --sk-glass: rgba(11,23,48,0.878);
+  --sk-glass-bg: linear-gradient(rgba(11,23,48,0.878), rgba(11,23,48,0.878));
+  --sk-border: linear-gradient(135deg, #d02840, #f4c552, #16704a);
+  --sk-border-w: 1.6px;
+  --sk-text: #eef4ff;
+  --sk-dim: #afc0dd;
+  --sk-dot: linear-gradient(135deg, #0a1a3a, #ff4d63 55%, #f4c552);
+  color-scheme: dark;
+}
+html.cv-skin-xmas-day, .cv-skin-scope-xmas-day {
+  --sk-sky: linear-gradient(180deg, #cfe3ff, #e9f2ff, #ffffff);
+  --sk-sky-top: #cfe3ff;
+  --sk-sky-bottom: #ffffff;
+  --sk-accent: #c21f38;
+  --sk-accent2: #16704a;
+  --sk-on-accent: #ffffff;
+  --sk-glass: rgba(255,255,255,0.941);
+  --sk-glass-bg: linear-gradient(rgba(255,255,255,0.941), rgba(255,255,255,0.941));
+  --sk-border: linear-gradient(135deg, #c21f38, #f4c552, #16704a);
+  --sk-border-w: 1.6px;
+  --sk-text: #10203a;
+  --sk-dim: #4a5a78;
+  --sk-dot: linear-gradient(135deg, #e9f2ff, #c21f38 55%, #16704a);
+  color-scheme: light;
+}
+/* </skins> */
+
+html.cvsk-on { background: var(--sk-sky-bottom) !important; }
+html.cvsk-on body { background: transparent !important; }
+/* фон рисует слой темы: свои фоны тем (vice.css: сцена, сканлайны) и картинка праздника (cv-xmas.css) под ним не нужны */
+html.cvsk-on body::before, html.cvsk-on body::after { content: none !important; display: none !important; }
+.cvsk-bg { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: var(--cvsk-z, -1); pointer-events: none; overflow: hidden; contain: strict; }
+.cvsk-bg:not(.cvsk-page) { position: absolute; z-index: 0; border-radius: inherit; }
+.cvsk-bg canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
+
+.cvsk-win {
+  background: var(--sk-glass-bg) padding-box, var(--sk-border) border-box;
+  border: var(--sk-border-w) solid transparent;
+  border-radius: var(--cvsk-radius, 16px);
+  color: var(--sk-text);
+}
+.cvsk-dim { color: var(--sk-dim); }
+.cvsk-accent { color: var(--sk-accent); }
+.cvsk-btn { background: var(--sk-accent); color: var(--sk-on-accent); border: 0; border-radius: 12px; }
+
+/* лист «Оформление» (CvSkins.picker) — как «⋯ → Оформление» в Vice Me */
+.cvsk-sheet-wrap {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2147481500; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0, 0, 0, .6);
+  font: 14px/1.3 var(--cvsk-font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+}
+.cvsk-sheet {
+  box-sizing: border-box; width: 100%; max-width: 760px; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-radius: 22px 22px 0 0; border: 1.5px solid transparent; border-bottom: 0;
+  background: var(--cvsk-sheet-bg, #161b2b) padding-box, var(--cvsk-edge, rgba(255, 255, 255, .3)) border-box;
+  color: var(--cvsk-sheet-fg, #fff);
+}
+.cvsk-grip { display: block; width: 42px; height: 4px; margin: 0 auto 10px; border-radius: 4px; background: currentColor; opacity: .4; }
+.cvsk-sheet-h { font-size: 22px; font-weight: 700; }
+.cvsk-group { margin-top: 14px; font-size: 13px; font-weight: 700; letter-spacing: 2px; }
+.cvsk-hint { font-size: 12px; opacity: .72; margin-bottom: 8px; }
+.cvsk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.cvsk-card {
+  position: relative; height: 150px; padding: 0; overflow: hidden; cursor: pointer; text-align: left; color: #fff;
+  border-radius: 14px; border: 1px solid transparent;
+  background: transparent padding-box, var(--cvsk-edge, linear-gradient(135deg, rgba(255, 255, 255, .25), rgba(255, 255, 255, .12))) border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+.cvsk-card.cvsk-on { border-width: 3px; }
+.cvsk-card:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cvsk-card .cvsk-bg { border-radius: 11px; }
+.cvsk-label {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .72));
+}
+.cvsk-label i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.cvsk-label b { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cvsk-label em { font-style: normal; font-weight: 700; font-size: 16px; }
+@media (max-width: 420px) { .cvsk-grid { grid-template-columns: 1fr 1fr; } }
+.cvsk-fx {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin: 4px 0 6px; padding: 12px 14px; cursor: pointer;
+  border: 1px solid currentColor; border-radius: 14px; background: rgba(127, 127, 127, .12); color: inherit; font: inherit; font-weight: 700;
+}
+.cvsk-fx span { flex: 1; text-align: left; }
+.cvsk-fx b { min-width: 1em; }

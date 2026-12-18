@@ -1,0 +1,407 @@
+{
+ "v": 1,
+ "rev": 15,
+ "updated": "2026-12-16T04:59:03Z",
+ "ttl": 3600,
+ "click_base": "https://cabinet.zjd.uk/api/ads/c/",
+ "hit": "https://cabinet.zjd.uk/api/ads/hit",
+ "rotation": {
+  "interval": 30,
+  "order": "weight",
+  "max": 0
+ },
+ "formats": {
+  "wide": [
+   4,
+   1
+  ],
+  "side": [
+   2,
+   1
+  ],
+  "strip": [
+   6,
+   1
+  ]
+ },
+ "slots": {
+  "vpn.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "vpn.win.menu": {
+   "format": "side",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "zapret.main": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "messenger.sidebar": {
+   "format": "side",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "messenger.chats": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "mail.folders": {
+   "format": "side",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "mail.list": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "wallet.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "club.feed": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "club.side": {
+   "format": "side",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "browser.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "miami.main": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "addon.panel": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "addon.popup": {
+   "format": "strip",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "wave.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "grinch.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "love.circle": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "pass.start": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "pass.settings": {
+   "format": "side",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "torrent.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "talk.top": {
+   "format": "strip",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "talk.settings": {
+   "format": "strip",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "ai.home": {
+   "format": "strip",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  },
+  "cabinet.home": {
+   "format": "wide",
+   "interval": 30,
+   "order": "weight",
+   "max": 0
+  }
+ },
+ "ads": [
+  {
+   "id": "b1",
+   "kind": "html",
+   "title": "Vice apps бесплатно",
+   "image": "",
+   "image_side": "",
+   "image_strip": "",
+   "html": "VPN, Me, кино, кошелёк, пароли",
+   "text": "VPN, Me, кино, кошелёк, пароли",
+   "cta": "Скачать",
+   "bg": "",
+   "fg": "",
+   "url": "https://cabinet.zjd.uk/app/",
+   "click": "https://cabinet.zjd.uk/api/ads/c/b1",
+   "weight": 10,
+   "from": null,
+   "to": null,
+   "slots": [
+    "vpn.home",
+    "messenger.chats",
+    "mail.list",
+    "wallet.home",
+    "club.feed",
+    "browser.home",
+    "wave.home",
+    "grinch.home",
+    "love.circle",
+    "talk.top",
+    "talk.settings"
+   ],
+   "lines": [
+    "vice"
+   ],
+   "platforms": [
+    "android"
+   ],
+   "mark": {
+    "label": "",
+    "advertiser": "",
+    "erid": ""
+   }
+  },
+  {
+   "id": "b1",
+   "kind": "html",
+   "title": "Vice apps бесплатно",
+   "image": "",
+   "image_side": "",
+   "image_strip": "",
+   "html": "VPN, Me, кино, кошелёк, пароли",
+   "text": "VPN, Me, кино, кошелёк, пароли",
+   "cta": "Скачать",
+   "bg": "",
+   "fg": "",
+   "url": "https://cabinet.zjd.uk/app/",
+   "click": "https://cabinet.zjd.uk/api/ads/c/b1",
+   "weight": 10,
+   "from": null,
+   "to": null,
+   "slots": [
+    "vpn.win.menu",
+    "zapret.main",
+    "messenger.sidebar",
+    "mail.folders",
+    "wallet.home",
+    "club.side",
+    "browser.home",
+    "miami.main",
+    "wave.home",
+    "grinch.home"
+   ],
+   "lines": [
+    "vice"
+   ],
+   "platforms": [
+    "windows"
+   ],
+   "mark": {
+    "label": "",
+    "advertiser": "",
+    "erid": ""
+   }
+  },
+  {
+   "id": "b1",
+   "kind": "html",
+   "title": "Vice apps бесплатно",
+   "image": "",
+   "image_side": "",
+   "image_strip": "",
+   "html": "VPN, Me, кино, кошелёк, пароли",
+   "text": "VPN, Me, кино, кошелёк, пароли",
+   "cta": "Скачать",
+   "bg": "",
+   "fg": "",
+   "url": "https://cabinet.zjd.uk/app/",
+   "click": "https://cabinet.zjd.uk/api/ads/c/b1",
+   "weight": 10,
+   "from": null,
+   "to": null,
+   "slots": [
+    "mail.folders",
+    "mail.list",
+    "addon.panel",
+    "addon.popup"
+   ],
+   "lines": [
+    "vice"
+   ],
+   "platforms": [
+    "web"
+   ],
+   "mark": {
+    "label": "",
+    "advertiser": "",
+    "erid": ""
+   }
+  },
+  {
+   "id": "b2",
+   "kind": "html",
+   "title": "Приложения бесплатно",
+   "image": "",
+   "image_side": "",
+   "image_strip": "",
+   "html": "VPN, мессенджер, кошелёк, пароли",
+   "text": "VPN, мессенджер, кошелёк, пароли",
+   "cta": "Скачать",
+   "bg": "",
+   "fg": "",
+   "url": "https://cabinet.zjd.uk/app/",
+   "click": "https://cabinet.zjd.uk/api/ads/c/b2",
+   "weight": 10,
+   "from": null,
+   "to": null,
+   "slots": [
+    "vpn.home",
+    "messenger.chats",
+    "mail.list",
+    "wallet.home",
+    "club.feed",
+    "browser.home",
+    "love.circle",
+    "talk.top",
+    "talk.settings"
+   ],
+   "lines": [
+    "cloud"
+   ],
+   "platforms": [
+    "android"
+   ],
+   "mark": {
+    "label": "",
+    "advertiser": "",
+    "erid": ""
+   }
+  },
+  {
+   "id": "b2",
+   "kind": "html",
+   "title": "Приложения бесплатно",
+   "image": "",
+   "image_side": "",
+   "image_strip": "",
+   "html": "VPN, мессенджер, кошелёк, пароли",
+   "text": "VPN, мессенджер, кошелёк, пароли",
+   "cta": "Скачать",
+   "bg": "",
+   "fg": "",
+   "url": "https://cabinet.zjd.uk/app/",
+   "click": "https://cabinet.zjd.uk/api/ads/c/b2",
+   "weight": 10,
+   "from": null,
+   "to": null,
+   "slots": [
+    "vpn.win.menu",
+    "zapret.main",
+    "messenger.sidebar",
+    "mail.folders",
+    "wallet.home",
+    "club.side",
+    "browser.home",
+    "miami.main"
+   ],
+   "lines": [
+    "cloud"
+   ],
+   "platforms": [
+    "windows"
+   ],
+   "mark": {
+    "label": "",
+    "advertiser": "",
+    "erid": ""
+   }
+  },
+  {
+   "id": "b2",
+   "kind": "html",
+   "title": "Приложения бесплатно",
+   "image": "",
+   "image_side": "",
+   "image_strip": "",
+   "html": "VPN, мессенджер, кошелёк, пароли",
+   "text": "VPN, мессенджер, кошелёк, пароли",
+   "cta": "Скачать",
+   "bg": "",
+   "fg": "",
+   "url": "https://cabinet.zjd.uk/app/",
+   "click": "https://cabinet.zjd.uk/api/ads/c/b2",
+   "weight": 10,
+   "from": null,
+   "to": null,
+   "slots": [
+    "mail.folders",
+    "mail.list",
+    "addon.panel",
+    "addon.popup"
+   ],
+   "lines": [
+    "cloud"
+   ],
+   "platforms": [
+    "web"
+   ],
+   "mark": {
+    "label": "",
+    "advertiser": "",
+    "erid": ""
+   }
+  }
+ ]
+}
