@@ -8,6 +8,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include "tgx/tgx_signin.h"
 #include "tgx/tgx_ourvpn.h"
 #include "tgx/tgx_shortcuts.h"
+#include "tgx/tgx_skins.h"
 
 #include "base/call_delayed.h"
 #include "base/timer.h"
@@ -38,6 +39,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include <QtCore/QRegularExpression>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
+#include <QtCore/QUrlQuery>
 #include <QtGui/QImage>
 #include <QtGui/QPainter>
 #include <QtGui/QPixmap>
@@ -761,7 +763,7 @@ public:
 		forget();
 	}
 	// no callbacks after cancelLogin()
-	void startLogin(Service service, Fn<void(QString code, QString url)> onCode, Fn<void(bool ok, QString error)> onDone) {
+	void startLogin(Service service, Fn<void(QString code, QString url, QString telegram)> onCode, Fn<void(bool ok, QString error)> onDone) {
 		const auto run = ++_run;
 		request(service, u"POST"_q, u"/cabinet/auth/device/request"_q, QByteArray("{}"), QString(), [=](int code, QByteArray body) {
 			if (_run != run) {
@@ -772,7 +774,7 @@ public:
 				onDone(false, T("Кабинет не отвечает", "The cabinet does not answer"));
 				return;
 			}
-			onCode(d.value(u"user_code"_q).toString(), d.value(u"verification_url"_q).toString());
+			onCode(d.value(u"user_code"_q).toString(), d.value(u"verification_url"_q).toString(), d.value(u"telegram_url"_q).toString());
 			poll(run, service, d.value(u"token"_q).toString(), crl::now() + d.value(u"expires_in"_q).toInt(600) * crl::time(1000), onDone);
 		});
 	}
@@ -1229,8 +1231,11 @@ void SyncShortcutIcons();
 } // namespace
 
 void Start() {
+	if (!QFile::exists(StateDir() + u"bypass.json"_q)) {
+		SkinsFreshInstall(); // Bypass writes it at the very first start
+	}
 	Bypass::Instance().start();
-	// the person's shortcuts follow the New Year theme (also after an update or a change of the line)
+	// the person's shortcuts follow the New Year skins (also after an update or a change of the line)
 	base::call_delayed(5000, qApp, [] { SyncShortcutIcons(); });
 	Account::Instance().load();
 	base::call_delayed(15000, qApp, [] { CheckUpdates(); });
@@ -1294,21 +1299,55 @@ void Inform(const QString &text) {
 	}
 }
 
-// the code is confirmed in the cabinet
-void SignInByCode(Service service) {
+// every way to sign in (the owner, 22.12.2026): the cabinet page puts the chosen one first, Telegram goes to the bot
+struct SignInWay {
+	QString via;
+	QString title;
+};
+std::vector<SignInWay> SignInWays() {
+	return {
+		{ u"telegram"_q, u"Telegram"_q },
+		{ u"google"_q, u"Google"_q },
+		{ u"discord"_q, u"Discord"_q },
+		{ u"github"_q, u"GitHub"_q },
+		{ u"email"_q, T("Почта", "E-mail") },
+	};
+}
+
+// CI: where a sign-in link leads — never its code or token (they are in the query)
+QString LinkForLog(const QString &link) {
+	const auto url = QUrl(link);
+	const auto via = QUrlQuery(url).queryItemValue(u"via"_q);
+	const auto suffix = via.isEmpty() ? QString() : QString(u" via="_q + via);
+	return QString(url.scheme() + u"://"_q + url.host() + url.path() + suffix);
+}
+
+// the code is confirmed in the cabinet (or in the bot)
+void SignInByCode(Service service, QString via = QString()) {
 	const auto url = std::make_shared<QString>();
 	const auto box = std::make_shared<base::weak_qptr<Ui::GenericBox>>();
-	Account::Instance().startLogin(service, [=](QString code, QString verification) {
-		*url = verification;
-		File::OpenUrl(verification);
+	Account::Instance().startLogin(service, [=](QString code, QString verification, QString telegram) {
+		const auto bot = (via == u"telegram"_q) && telegram.startsWith(u"https://t.me/"_q);
+		*url = bot
+			? telegram
+			: via.isEmpty()
+			? verification
+			: (verification + (verification.contains('?') ? '&' : '?') + u"via="_q + via);
+		if (TestBuild()) {
+			LOG(("Tgx: sign-in: opens %1").arg(LinkForLog(*url)));
+		}
+		File::OpenUrl(*url);
 		if (const auto w = ActiveWindow()) {
 			*box = w->show(Ui::MakeConfirmBox({
 				.text = T("Код для входа: ", "Sign-in code: ") + code + u"\n\n"_q
-					+ T("Подтвердите его в открывшемся кабинете. Окно закроется само.",
-						"Confirm it in the cabinet that has opened. This window closes by itself."),
+					+ (bot
+						? T("Подтвердите вход в боте. Окно закроется само.",
+							"Confirm the sign-in in the bot. This window closes by itself.")
+						: T("Войдите на открывшейся странице и сверьте код. Окно закроется само.",
+							"Sign in on the page that has opened and compare the code. This window closes by itself.")),
 				.confirmed = [=](Fn<void()>) { File::OpenUrl(*url); },
 				.cancelled = [=](Fn<void()> close) { Account::Instance().cancelLogin(); close(); },
-				.confirmText = T("Открыть кабинет", "Open the cabinet"),
+				.confirmText = T("Открыть ещё раз", "Open again"),
 				.cancelText = T("Отмена", "Cancel"),
 				.title = T("Аккаунт ", "Account ") + ServiceName(service),
 			}));
@@ -1349,7 +1388,7 @@ void SignInThrough(Service service, SignInDonor donor) {
 		}));
 	}
 	const auto origin = ServiceOrigin(service);
-	Account::Instance().startLogin(service, [=](QString code, QString) {
+	Account::Instance().startLogin(service, [=](QString code, QString, QString) {
 		crl::async([=] {
 			const auto answer = SignInApprove(donor.id, code, origin);
 			crl::on_main([=] {
@@ -1386,9 +1425,33 @@ std::vector<SignInOption> SignInOptions(const std::vector<Service> &services) {
 	return result;
 }
 
+void ChooseWay(Service service) {
+	const auto window = ActiveWindow();
+	if (!window) {
+		SignInByCode(service);
+		return;
+	}
+	auto options = std::vector<QString>();
+	for (const auto &way : SignInWays()) {
+		options.push_back(way.title);
+	}
+	window->show(Box([=](not_null<Ui::GenericBox*> box) {
+		SingleChoiceBox(box, {
+			.title = rpl::single(T("Чем войти: ", "Sign in with: ") + ServiceName(service)),
+			.options = options,
+			.initialSelection = -1,
+			.callback = [=](int index) {
+				if (index >= 0 && index < int(SignInWays().size())) {
+					SignInByCode(service, SignInWays()[index].via);
+				}
+			},
+		});
+	}));
+}
+
 void SignInWith(const SignInOption &option) {
 	if (option.donor.id.isEmpty()) {
-		SignInByCode(option.service);
+		ChooseWay(option.service);
 	} else {
 		SignInThrough(option.service, option.donor);
 	}
@@ -1405,7 +1468,7 @@ void ChooseSignIn(std::vector<SignInOption> list) {
 		const auto &donor = option.donor;
 		const auto service = ServiceName(option.service);
 		options.push_back(donor.id.isEmpty()
-			? (T("Войти по коду: ", "Sign in with a code: ") + service)
+			? (T("Войти в аккаунт ", "Sign in to ") + service)
 			: ((donor.name.isEmpty()
 				? (T("Войти через «", "Sign in through “") + donor.title + T("»", "”"))
 				: (T("Продолжить как ", "Continue as ") + donor.name + T(" — через «", " — through “") + donor.title + T("»", "”")))
@@ -1456,6 +1519,18 @@ void SignInForChecks() {
 		: (wanted == u"vice"_q)
 		? Service::Vice
 		: Services().front();
+	if (mode == u"ways"_q) { // the window with every way to sign in
+		ChooseWay(service);
+		LOG(("Tgx: sign-in: ways shown %1").arg(int(SignInWays().size())));
+		return;
+	} else if (mode.startsWith(u"way:"_q)) { // «way:telegram,google,…» — one after another: where each link leads
+		auto delay = crl::time(0);
+		for (const auto &via : mode.mid(4).split(',')) {
+			base::call_delayed(delay, qApp, [=] { SignInByCode(service, via); });
+			delay += 3000;
+		}
+		return;
+	}
 	if (mode == u"logout"_q) {
 		Account::Instance().logout();
 		LOG(("Tgx: account: signed out"));
@@ -1512,21 +1587,31 @@ QString AppsTitle() {
 }
 
 void OpenApps() {
-	// the apps of the line on our site; it follows the app's look: ?cv_theme= and ?cv_season=xmas|none (New Year theme)
+	// the apps of the line on our site; it follows the app's look: the skin (?cv_theme=&cv_season=&cv_skin=), with a theme
+	// of Telegram — only light or dark
 	const auto night = Window::Theme::IsNightMode();
 	const auto theme = IsVice()
 		? (night ? u"vice-night"_q : u"vice-day"_q)
 		: (night ? u"dark"_q : u"light"_q);
 	const auto site = IsVice() ? u"https://vice.0nn.us/"_q : u"https://cloudvpn.zjd.uk/"_q;
+	const auto skin = SkinQuery();
 	File::OpenUrl(QString(site
-		+ u"?cv_theme="_q + theme
-		+ u"&cv_season="_q + (Festive() ? u"xmas"_q : u"none"_q)
+		+ (skin.isEmpty() ? QString(u"?cv_theme="_q + theme + u"&cv_season=none"_q) : skin)
 		+ u"#apps"_q));
+}
+
+QString ProgramDir() {
+	return ExeDir();
+}
+
+bool TestBuild() {
+	return (GetBrand().apiId == kTestApiId);
 }
 
 namespace {
 
-// New Year themes: the holiday flag next to the person's theme (tdata/tgx/theme.json), never changed by itself
+// The holiday flag of the person's own skin (tdata/tgx/theme.json): known before Telegram has read its theme, so that the
+// first icon is already the right one
 struct ThemeState {
 	bool loaded = false;
 	rpl::variable<bool> festive = false;
@@ -1605,30 +1690,17 @@ void SetFestive(bool festive) {
 	auto json = ReadJson(ThemeFile());
 	json.insert(u"xmas"_q, festive);
 	WriteJson(ThemeFile(), json);
-	RefreshIcons();
+	crl::on_main([] { RefreshIcons(); }); // also from the start of the app, when there is no tray yet
 }
 
-QString XmasThemeName(bool night) {
-	const auto name = IsVice()
-		? (night
-			? T("Vice: новогодняя ночь", "Vice: New Year night")
-			: T("Vice: новогодний день", "Vice: New Year day"))
-		: (night
-			? T("Новогодняя ночь", "New Year night")
-			: T("Новогодний день", "New Year day"));
-	return QString(QString::fromUtf8("\xF0\x9F\x8E\x84 ") + name);
+bool SkinsMigrated() {
+	return ReadJson(ThemeFile()).contains(u"skins"_q);
 }
 
-rpl::producer<QString> XmasThemeMark(bool night) {
-	LoadThemeState();
-	return rpl::combine(
-		Themes().festive.value(),
-		Window::Theme::IsNightModeValue()
-	) | rpl::map([=](bool festive, bool nightMode) {
-		return (festive && nightMode == night)
-			? QString::fromUtf8("\xE2\x9C\x93")
-			: QString();
-	});
+void SetSkinsMigrated() {
+	auto json = ReadJson(ThemeFile());
+	json.insert(u"skins"_q, 1);
+	WriteJson(ThemeFile(), json);
 }
 
 QString IconKey() {

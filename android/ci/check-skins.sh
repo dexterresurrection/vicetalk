@@ -1,7 +1,11 @@
 #!/bin/bash
 # Emulator (talk-emu.yml, after prepare-skins.sh), Russian locale:
-#  1. update: the published 0.1.5 (CI key) with a New Year theme of 0.1.5 («Новогодняя ночь» = Night + holiday flag)
-#     finds this build in downloads.json and installs it in the app; the theme becomes the skin «Новогодняя ночь»;
+#  1. update: the published 0.1.6 (CI key) with the skin «Новогодняя ночь» finds this build in downloads.json and installs
+#     it in the app; the skin stays;
+#  1'. the sign-in to our account (owner 22.12.2026): five buttons — Telegram, Google, Discord, GitHub, «Почта» —, Telegram
+#     leads to the bot, the others to the cabinet page with «via»; Cloud and Vice (fake cabinets, no real sign-in);
+#     the icon of the first screen after a change of the skin (0.1.6 showed an empty circle until a restart);
+#  SHORT=1 (API 34, a slow emulator) — only these;
 #  2. sign-in on Telegram's TEST servers (uk.zjd.tgx.TestHooks, test number 99966XYYYY), a message to Saved Messages;
 #  3. the ad plate in the chat list's top bar: without a talk.top banner — the bar as in Telegram; with one — the plate
 #     between the left button and the menu;
@@ -71,22 +75,23 @@ if [ "$(adb shell getprop persist.sys.locale | tr -d '\r')" != "ru-RU" ]; then
 fi
 note "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r')), locale $(adb shell getprop persist.sys.locale | tr -d '\r')"
 
-# ---- 1. update 0.1.5 → this build, the New Year theme of 0.1.5 becomes the New Year skin
+# ---- 1. update 0.1.6 → this build, the skin stays
 adb uninstall $PKG >/dev/null 2>&1
-if adb install ci/old.apk >/dev/null 2>&1; then ok "update: the published 0.1.5 installed (CI key)"; else bad "update: install 0.1.5"; fi
+if adb install ci/old.apk >/dev/null 2>&1; then ok "update: the published 0.1.6 installed (CI key)"; else bad "update: install 0.1.6"; fi
 # Android 11+: «install unknown apps» given beforehand (its Settings screen differs per version; API 28 goes through it)
 [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ] && adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 12
-adb shell am force-stop $PKG
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
 P=/data/data/$PKG/shared_prefs
-adb shell "sed -i 's#</map>#    <boolean name=\"xmas\" value=\"true\" />\n</map>#' $P/tgx_brand.xml"
-adb shell "grep -q 'name=\"theme\"' $P/mainconfig.xml && sed -i 's#<string name=\"theme\">[^<]*</string>#<string name=\"theme\">Night</string>#' $P/mainconfig.xml || sed -i 's#</map>#    <string name=\"theme\">Night</string>\n</map>#' $P/mainconfig.xml"
-if adb shell cat $P/tgx_brand.xml $P/mainconfig.xml | grep -q 'Night'; then ok "update: 0.1.5 set to «Новогодняя ночь» (Night + holiday)"; else bad "update: could not set the 0.1.5 theme"; fi
 adb logcat -c
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 6; shot 01-old-0.1.5
-if wait_log "update: mine 0\.1\.5, latest $NEWVER" 90 >/dev/null; then ok "update: 0.1.5 sees $NEWVER in downloads.json"; else bad "update: no update check"; fi
+sleep 12
+hook skin --es id xmas-night
+if wait_log "skin: picked xmas-night" 30 >/dev/null; then ok "update: 0.1.6 set to «Новогодняя ночь»"; else bad "update: could not set the skin in 0.1.6"; fi
+sleep 3; adb shell am force-stop $PKG
+adb logcat -c
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+sleep 6; shot 01-old-0.1.6
+if wait_log "update: mine 0\.1\.6, latest $NEWVER" 90 >/dev/null; then ok "update: 0.1.6 sees $NEWVER in downloads.json"; else bad "update: no update check"; fi
 updated=0
 if wait_log "update: offer $NEWVER shown: true" 60 >/dev/null && tap_text "(update|обновить)" 60; then
   ok "update: «Обновить» tapped"
@@ -106,19 +111,93 @@ if wait_log "update: offer $NEWVER shown: true" 60 >/dev/null && tap_text "(upda
     done
   fi
 fi
-if [ $updated = 1 ]; then ok "update: 0.1.5 → $NEWVER installed by the app itself"; else bad "update: the app did not install $NEWVER — installing it over with adb"; adb install -r ci/cloud.apk >/dev/null 2>&1; fi
-migrated=0
-for i in 1 2 3 4; do      # right after an update the first start can be slow (API 34): start again until it ran
+if [ $updated = 1 ]; then ok "update: 0.1.6 → $NEWVER installed by the app itself"; else bad "update: the app did not install $NEWVER — installing it over with adb"; adb install -r ci/cloud.apk >/dev/null 2>&1; fi
+for i in 1 2 3; do      # right after an update the first start can be slow (API 34)
+  adb shell am force-stop $PKG; adb logcat -c
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 12
-  if adb shell cat $P/mainconfig.xml | grep -q '<string name="theme">New Year Night</string>'; then migrated=1; break; fi
+  adb shell pidof $PKG >/dev/null 2>&1 && break
 done
-shot 04-after-update
-if [ $migrated = 1 ]; then ok "update: the 0.1.5 New Year theme became the skin «Новогодняя ночь» (theme «New Year Night»)"; else bad "update: no New Year migration"; fi
-adb shell cat $P/tgx_brand.xml > "$R/tgx_brand-after-update.xml" 2>/dev/null
-if grep -q 'name="cv_skin">xmas-night<' "$R/tgx_brand-after-update.xml" && grep -q 'name="cv_theme">dark<' "$R/tgx_brand-after-update.xml"; then
-  ok "update: three values kept (cv_theme=dark, xmas=true, cv_skin=xmas-night)"; else bad "update: three values not written"; fi
+system_windows; shot 04-after-update
+if adb shell cat $P/mainconfig.xml | grep -q '<string name="theme">New Year Night</string>'; then ok "update: the skin «Новогодняя ночь» stayed"; else bad "update: the skin of 0.1.6 is lost"; fi
 if crashed; then bad "update: crash"; adb logcat -d | grep -A25 -m1 "FATAL EXCEPTION" | tee -a "$SUM"; fi
+
+# ---- 1'. the icon of the first screen after a change of the skin (no restart): not the empty white dial of 0.1.6
+icon_check() {   # icon_check <shot> <what>
+  python3 - "$R/shots/$1.png" <<'P'
+import sys
+from PIL import Image
+try:
+    im = Image.open(sys.argv[1]).convert('RGB')
+except Exception as e:
+    print('no picture', e); sys.exit(2)
+w, h = im.size
+# the middle of the icon: the circle is ~1/3 of the width, its centre at ~28.5 % of the height (shots of 0.1.6)
+s = int(w * .09); cx, cy = w // 2, int(h * .285)
+px = list(im.crop((cx - s, cy - s, cx + s, cy + s)).getdata())
+white = sum(1 for p in px if min(p) >= 250) / len(px)
+print(f'{white:.2f}')
+sys.exit(1 if white > .6 else 0)
+P
+}
+tap_text "(done|готово)" 4 >/dev/null 2>&1     # the system's «app installed» window may still be over the app
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 6
+for id in vice-night dark xmas-night; do
+  adb logcat -c; hook skin --es id "$id"
+  wait_log "skin: picked $id" 20 >/dev/null || { bad "icon: $id not picked"; continue; }
+  sleep 5; system_windows; shot "05-icon-$id"
+  if w=$(icon_check "05-icon-$id"); then ok "first screen: the icon is there after the change to $id (white part $w)"; else bad "first screen: an empty icon after the change to $id (white part $w)"; fi
+done
+
+# ---- 1''. the sign-in to our account: five buttons and where each one leads
+ways_check() {   # ways_check <cloud|vice> <title regex> <port>
+  local line=$1 title=$2 port=$3 d t via label
+  tap_text "(always connected|всегда на связи)" 40 || { bad "$line sign-in: the first screen has no «Всегда на связи»"; shot "06-ways-$line-none"; return; }
+  sleep 3; system_windows; d=$(ui_dump); echo "$d" > "$R/ways-$line.xml"; shot "06-ways-$line"
+  local seen=0; for t in Telegram Google Discord GitHub Почта; do echo "$d" | grep -q "text=\"$t\"" && seen=$((seen + 1)); done
+  if [ $seen = 5 ] && echo "$d" | grep -qE "$title"; then ok "$line sign-in: five buttons — Telegram, Google, Discord, GitHub, Почта"; else bad "$line sign-in: $seen of 5 buttons, title $(echo "$d" | grep -oE 'Чем войти[^"]*' | head -1)"; fi
+  for via in telegram google discord github email; do
+    label=$via; [ $via = email ] && label=почта
+    adb logcat -c
+    tap_text "$label" 25 || { bad "$line sign-in: no button $label"; shot "06-ways-$line-$via-none"; continue; }
+    if [ $via = telegram ]; then want='sign-in: opens https://t\.me/ci via='; else want="sign-in: opens http://10\.0\.2\.2/device via=$via"; fi
+    if wait_log "$want" 25 >/dev/null; then ok "$line sign-in: «$label» → $([ $via = telegram ] && echo 'the bot (t.me)' || echo "the cabinet page, via=$via")"
+    else bad "$line sign-in: «$label» — $(adb logcat -d -s tgx:I | grep 'sign-in' | tail -1)"; fi
+    local st; st=$(adb logcat -d -s ActivityTaskManager:I ActivityManager:I 2>/dev/null | tr -d '\r' | grep "START.*android.intent.action.VIEW" | tail -1)
+    if [ -n "$st" ]; then ok "$line sign-in: «$label» — the link is given to the system (opened by $(echo "$st" | grep -oE 'cmp=[^ }]*' | tail -1))"; else bad "$line sign-in: «$label» — nothing opened"; fi
+    sleep 2; case $via in telegram|google) shot "06-ways-$line-$via-page" ;; esac
+    if adb logcat -d -s tgx:I | grep -qE "[0-9A-F]{4}-[0-9A-F]{4}|webauth_"; then bad "$line sign-in: a code or a token in the log"; fi
+    # back to our window as the person does it — by the icon of the app: the screen with the code waits there
+    adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4
+    [ $via = google ] && shot "06-ways-$line-code"
+    tap_text "отмена" 15 || { bad "$line sign-in: «Отмена» not found after «$label»"; shot "06-ways-$line-$via-back"; adb shell am start -n "$LA" >/dev/null 2>&1; sleep 3; }
+    sleep 1
+  done
+  local n; n=$(grep -c 'device/request' "results/cabinet$([ "$port" = 8082 ] && echo -vice).log" 2>/dev/null)
+  if [ "${n:-0}" -ge 5 ]; then ok "$line sign-in: every request went to its own cabinet ($n)"; else bad "$line sign-in: ${n:-0} requests to its cabinet, want 5"; fi
+}
+adb shell am force-stop $PKG; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 8; system_windows
+: > results/cabinet.log; : > results/cabinet-vice.log
+ways_check cloud 'Чем войти в аккаунт CloudVPN' 8081
+if [ ! -s results/cabinet-vice.log ]; then ok "cloud sign-in: nothing went to the Vice cabinet"; else bad "cloud sign-in: requests to the Vice cabinet"; fi
+# a new install of the Vice line: the Vice VPN account by default
+adb uninstall $PKG >/dev/null 2>&1
+if adb install ci/vice.apk >/dev/null 2>&1; then :; else bad "Vice: install"; fi
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+: > results/cabinet.log
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12; system_windows; shot 07-vice-first
+ways_check vice 'Чем войти в аккаунт Vice VPN' 8082
+if [ ! -s results/cabinet.log ]; then ok "vice sign-in: nothing went to the Cloud cabinet"; else bad "vice sign-in: requests to the Cloud cabinet"; fi
+if crashed; then bad "sign-in: crash"; adb logcat -d | grep -A25 -m1 "FATAL EXCEPTION" | tee -a "$SUM"; fi
+if [ -n "${SHORT:-}" ]; then
+  adb logcat -d -v time > "$R/logcat.txt" 2>/dev/null
+  if grep -q "FATAL EXCEPTION" "$R/logcat.txt"; then bad "crash in the last logcat"; else ok "no crash in the last logcat"; fi
+  echo "FAILS=$FAILS" | tee -a "$SUM"
+  [ "$FAILS" -eq 0 ]; exit
+fi
+# back to the Cloud line for the rest
+adb uninstall $PKG >/dev/null 2>&1; adb install ci/cloud.apk >/dev/null 2>&1 || bad "Cloud: install again"
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 10
 
 # ---- 2. sign-in on Telegram's test servers (notifications allowed beforehand: Android 13+ asks on the first chat list)
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1

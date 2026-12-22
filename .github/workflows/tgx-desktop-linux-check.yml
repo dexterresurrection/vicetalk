@@ -8,13 +8,13 @@ on:
       files:
         description: "regex over the object files of the Telegram target"
         required: false
-        default: "(^|/)(tgx/tgx[a-z_]*|settings/sections/settings_chat|settings/sections/settings_advanced|window/main_window|core/application|intro/intro_step|intro/intro_qr|lang/lang_instance)\\.cpp\\.o$|qrc_telegram\\.cpp\\.o$"
+        default: "(^|/)(tgx/tgx[a-z_]*|settings/sections/settings_chat|settings/sections/settings_advanced|window/main_window|window/window_main_menu|window/themes/window_theme|mainwindow|core/application|intro/intro_step|intro/intro_start|intro/intro_qr|lang/lang_instance)\\.cpp\\.o$|qrc_telegram\\.cpp\\.o$"
 env:
   TD_TAG: v7.4.4
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,9 +31,14 @@ jobs:
         run: python3 talk/desktop/apply.py tdesktop
       - name: build image (published image + libraries the tag needs that it lacks)
         run: |
+          set -o pipefail
           docker pull -q ghcr.io/telegramdesktop/tdesktop/centos_env:latest
-          python3 talk/desktop/ci/extra_dockerfile.py tdesktop Dockerfile.extra
-          DOCKER_BUILDKIT=1 docker build -q -t talk-env -f Dockerfile.extra . 2>&1 | tail -30
+          docker image inspect ghcr.io/telegramdesktop/tdesktop/centos_env:latest --format '{{.Created}} {{.RepoDigests}}'
+          # the image of 21.12.2026 (Telegram's development branch) has tde2e and tdesktop_rust of its own and no longer
+          # ada and Boost.Regex, which the tag needs; these two are enough to configure and to compile the chosen files
+          python3 talk/desktop/ci/extra_dockerfile.py tdesktop Dockerfile.extra ada boost
+          DOCKER_BUILDKIT=1 docker build --progress=plain -t talk-env -f Dockerfile.extra . > image.log 2>&1 || { tail -120 image.log; exit 1; }
+          tail -3 image.log
       - name: configure, then compile the chosen files
         env:
           FILES: ${{ inputs.files }}
@@ -49,14 +54,37 @@ jobs:
           ninja -f "$NF" -t targets all | cut -d: -f1 | grep -E '\.(cpp|cc)\.o$' | grep -E "$FILES" | sort -u > /usr/src/tdesktop/objects.txt || true
           echo "objects: $(wc -l < /usr/src/tdesktop/objects.txt) ($NF)"; cat /usr/src/tdesktop/objects.txt
           test -s /usr/src/tdesktop/objects.txt
-          ninja -f "$NF" -k 0 $(cat /usr/src/tdesktop/objects.txt)
+          # The published image is Telegram's development one: its WebRTC is newer than the tag's lib_tgcalls / lib_webrtc
+          # expect, and ninja compiles a file of Telegram only after those libraries are linked (order-only dependencies).
+          # An object file needs the generated headers alone: they are made here, then ninja's own command of the
+          # precompiled header and of every chosen file is run directly.
+          # Only what these files need (inputs ∩ custom commands): every custom target of the tree also has qmlpreview, which
+          # opens a window and never ends (run 50945731666).
+          ninja -f "$NF" -t targets rule CUSTOM_COMMAND | sort -u > custom.txt
+          ninja -f "$NF" -t inputs $(cat /usr/src/tdesktop/objects.txt) | sort -u > inputs.txt || true
+          comm -12 inputs.txt custom.txt | grep -vE '_autogen/(timestamp|mocs_compilation[^/]*)$' > generated.txt || true
+          echo "generated: $(wc -l < generated.txt) of $(wc -l < custom.txt) custom outputs"
+          [ -s generated.txt ] || cp /usr/src/tdesktop/objects.txt generated.txt
+          timeout 4200 ninja -f "$NF" -k 0 $(cat generated.txt) < /dev/null || echo "generated: a part has failed (looked at below through the files that need it)"
+          one() {
+            cmd=$(ninja -f "$NF" -t commands "$1" | tail -1)
+            mkdir -p "$(dirname "$1")"
+            if bash -c "$cmd" > "one-$2.log" 2>&1; then r="COMPILED"; else r="FAILED:"; fi
+            { cat "one-$2.log"; echo "$r $1"; }
+          }
+          export -f one; export NF
+          PCH=$(ninja -f "$NF" -t targets all | cut -d: -f1 | grep -E '(^|/)Telegram\.dir/(.*/)?cmake_pch\.hxx\.gch$' | head -1)
+          echo "precompiled header: $PCH"; one "$PCH" pch
+          n=0; while read -r o; do n=$((n+1)); echo "$o $n"; done < /usr/src/tdesktop/objects.txt | xargs -P "$(nproc)" -L 1 bash -c 'one "$0" "$1"' | tee compiled.txt
+          echo "compiled $(grep -c '^COMPILED' compiled.txt) of $(wc -l < /usr/src/tdesktop/objects.txt)"
+          [ "$(grep -c '^COMPILED' compiled.txt)" = "$(wc -l < /usr/src/tdesktop/objects.txt)" ]
           SH
           set +e
           docker run --rm -u $(id -u) -v $PWD/tdesktop:/usr/src/tdesktop -v $PWD/check.sh:/check.sh:ro -e FILES="$FILES" talk-env bash /check.sh > build.log 2>&1
           rc=$?
           set -e
-          grep -E "objects:|\.cpp\.o$|error|FAILED|\[[0-9]+/[0-9]+\]" build.log | grep -v -- "-Werror" | tail -300 || true
-          grep -E "error:|FAILED:" build.log | head -200 > errors.txt || true
+          grep -E "objects:|generated:|\.cpp\.o$|error:|^FAILED|^COMPILED|^compiled|^precompiled" build.log | tail -300 || true
+          grep -E "error:|^FAILED" build.log | head -300 > errors.txt || true
           echo "exit $rc"
           exit $rc
       - uses: actions/upload-artifact@v4

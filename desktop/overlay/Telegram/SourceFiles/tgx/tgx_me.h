@@ -15,7 +15,8 @@ namespace Tgx {
 
 // Next to our messenger (Cloud Messenger / Vice Me, owner 04.12.2026; the contract is its messenger-core/TALK-IN-ME.md):
 // one window on the screen. The messenger asks through %APPDATA%\Cloud Talk\me-open.json
-//   {"v":1,"op":"open","rect":[x,y,w,h],"line":"vice|cloud","ts":<ms>}  — stand exactly there and come up;
+//   {"v":1,"op":"open","rect":[x,y,w,h],"line":"vice|cloud","ts":<ms>}  — stand exactly there and come up; optional
+//   "cv_skin":"<skin id>","cv_theme":"<base theme>","cv_season":"xmas|none" — the messenger's skin, worn while open in it;
 //   {"v":1,"op":"hide","ts":<ms>}                                          — the messenger came up another way: hide;
 // back to it: the «‹ Vice Me» button (bottom left; top left is Telegram Desktop's menu) or closing this window while it
 // was opened by the messenger — `CloudMessenger.exe --me-show=X,Y,W,H` and this window hides. The number of unread chats

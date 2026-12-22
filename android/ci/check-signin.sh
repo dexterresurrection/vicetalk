@@ -25,7 +25,7 @@ signin_check() {
   sleep 1; shot signin-offer
   tap_text "(sign in|войти)" 20 || { tap_text "(not now|не сейчас)" 3; open_bypass; }
   if wait_log "sign-in: 0 app.s. can confirm" 20 >/dev/null; then ok "sign-in, no donors: nothing offered"; else bad "sign-in, no donors: unexpected"; fi
-  if tap_text "sign in to cloudvpn with a code" 30; then :; else bad "sign-in: no code button"; shot signin-nocode; fi
+  if tap_text "google" 30; then sleep 4; adb shell input keyevent 4; else bad "sign-in: no button «Google»"; shot signin-nocode; fi
   if wait_ui "Sign-in code: [0-9A-F]{4}-[0-9A-F]{4}" 20; then ok "sign-in, no donors: the device code is shown"; else bad "sign-in: no code on screen"; fi
   shot signin-code
   local code; code=$(ui_dump | grep -oE "Sign-in code: [0-9A-F]{4}-[0-9A-F]{4}" | head -1 | sed 's/.*: //')
@@ -109,7 +109,7 @@ signin_check() {
   start_app
   wait_log "offer: sign in for the bypass" 60 >/dev/null; tap_text "(not now|не сейчас)" 20
   open_bypass
-  if wait_log "sign-in: 1 app.s. can confirm" 20 >/dev/null && wait_ui "Sign in to Vice VPN with a code" 15; then ok "new install of the Vice line: Vice VPN by default"; else bad "new install of the Vice line: $(adb logcat -d -s tgx:I | grep 'can confirm' | tail -1)"; fi
+  if wait_log "sign-in: 1 app.s. can confirm" 20 >/dev/null && wait_ui "Sign in to Vice VPN with:" 15; then ok "new install of the Vice line: Vice VPN by default"; else bad "new install of the Vice line: $(adb logcat -d -s tgx:I | grep 'can confirm' | tail -1)"; fi
   shot signin-vice-new
   adb logcat -d -s donor:I | grep donor | tail -20 > "$R/signin-donors.txt"
   cp "$CAB" "$R/cabinet.log" 2>/dev/null; cp "$CABV" "$R/cabinet-vice.log" 2>/dev/null

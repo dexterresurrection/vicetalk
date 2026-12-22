@@ -9,8 +9,10 @@ One build serves both lines: the line, the name and the api keys come from brand
 Configure with: -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 Icons (owner's rule 03.12.2026, design kit XMAS.md «Праздник — темы на выбор, значок по теме»): one build carries both
 sets — usual and New Year, both lines (qrc art/logo_256*, tgx_vice_256*, tgx_cloud_xmas_256*, tgx_vice_xmas_256*);
-the app picks the set at run time by the person's theme (Settings → Chat settings → Themes has the New Year entries):
-window, taskbar, tray, the person's own shortcuts (icons/*.ico next to the exe, from the installer). No dates anywhere.
+the app picks the set at run time by the person's skin (a New Year one — the holiday set): window, taskbar, tray, the
+person's own shortcuts (icons/*.ico next to the exe, from the installer). No dates anywhere.
+Themes: the 12 skins of the design kit (owner 15.12.2026) are skins.rcc next to the exe (tools/make_skins_desktop.py,
+tools/pack_skins_rcc.py), chosen in the list «Оформление»: Settings → Chat settings, the main menu, the first screen.
 """
 import os
 import re
@@ -128,49 +130,63 @@ def main():
 	const auto darkMode = IsDarkTaskbar();
 ''')
     tw.save()
-    # Settings → Chat settings → Themes (and the intro's settings): the New Year entries under the usual themes
+    # ---- the 12 skins of the design kit (tgx/tgx_skins.{h,cpp}, skins.rcc next to the exe; owner 15.12.2026)
+    # Settings → Chat settings → Themes (and the settings of the first screen): the row «Оформление» above Telegram's themes
     sc = Src(up, S + 'settings/sections/settings_chat.cpp')
-    sc.replace('#include "settings/sections/settings_chat.h"\n', '#include "settings/sections/settings_chat.h"\n\n#include "tgx/tgx.h"\n')
-    sc.replace('''			Qt::KeyboardModifiers modifiers) {
-		apply(scheme);
-	};
-''', '''			Qt::KeyboardModifiers modifiers) {
-		Tgx::SetFestive(false); // a usual theme: the holiday off (Cloud Talk)
-		apply(scheme);
-	};
+    sc.replace('#include "settings/sections/settings_chat.h"\n', '#include "settings/sections/settings_chat.h"\n\n#include "tgx/tgx_skins.h"\n')
+    sc.replace('''	const auto block = container->add(object_ptr<Ui::FixedHeightWidget>(
+		container));
+	const auto palette = Ui::CreateChild<ColorsPalette>(
+''', '''	const auto skins = AddButtonWithLabel(
+		container,
+		rpl::single(Tgx::SkinsTitle()),
+		Tgx::SkinNameValue(),
+		st::settingsButtonNoIcon);
+	skins->addClickHandler([] { Tgx::ShowSkins(); }); // the 12 skins (Cloud Talk)
+	Ui::AddSkip(container);
+
+	const auto block = container->add(object_ptr<Ui::FixedHeightWidget>(
+		container));
+	const auto palette = Ui::CreateChild<ColorsPalette>(
 ''')
-    sc.replace('''		apply(*scheme);
-	}, container->lifetime());
-
-	Ui::AddSkip(container);
-}
-
-void SetupThemeOptions(''', '''		apply(*scheme);
-	}, container->lifetime());
-
-	// Cloud Talk: New Year themes = Night (tinted) / Day classic + the holiday (the icon set of the app follows)
-	for (const auto night : { true, false }) {
-		const auto xmas = AddButtonWithLabel(
-			container,
-			rpl::single(Tgx::XmasThemeName(night)),
-			Tgx::XmasThemeMark(night),
-			st::settingsButtonNoIcon);
-		xmas->addClickHandler([=] {
-			const auto type = night ? Type::Night : Type::Default;
-			const auto scheme = ranges::find(kSchemesList, type, &Scheme::type);
-			if (scheme == end(kSchemesList)) {
-				return;
-			}
-			Tgx::SetFestive(true);
-			apply(*scheme);
-		});
-	}
-
-	Ui::AddSkip(container);
-}
-
-void SetupThemeOptions(''')
+    # from a skin to a theme of Telegram without «keep the new theme?» (it asks when a file of the person's is replaced)
+    sc.replace('''		const auto currentlyIsCustom = (chosen() == Type(-1))
+			&& !Background()->themeObject().cloud.id;
+''', '''		const auto currentlyIsCustom = (chosen() == Type(-1))
+			&& !Background()->themeObject().cloud.id
+			&& !Tgx::OwnSkin();
+''')
     sc.save()
+    wt = Src(up, S + 'window/themes/window_theme.cpp')
+    wt.replace('#include "window/themes/window_theme.h"\n', '#include "window/themes/window_theme.h"\n\n#include "tgx/tgx_skins.h"\n')
+    # day ↔ night by the menu or the system: from a skin to its pair, until the person picks a theme for the other half
+    wt.replace('''			: (newNightMode ? NightThemePath() : QString());
+		ApplyDefaultWithPath(path);
+''', '''			: Tgx::OtherModeTheme(newNightMode).value_or(
+				newNightMode ? NightThemePath() : QString());
+		ApplyDefaultWithPath(path);
+''')
+    wt.save()
+    # the skin of our messenger (tgx_me) is worn without keeping it: no question on the screen
+    mwt = Src(up, S + 'mainwindow.cpp')
+    mwt.replace('#include "mainwindow.h"\n', '#include "mainwindow.h"\n\n#include "tgx/tgx_skins.h"\n')
+    mwt.replace('	if (data.type == Type::TestingTheme) {\n		if (!_testingThemeWarning) {\n',
+                '	if (data.type == Type::TestingTheme && !Tgx::ApplyingHostSkin()) {\n		if (!_testingThemeWarning) {\n')
+    mwt.save()
+    # main menu: «Оформление» above «Night mode»
+    mm = Src(up, S + 'window/window_main_menu.cpp')
+    mm.replace('#include "window/window_main_menu.h"\n', '#include "window/window_main_menu.h"\n\n#include "tgx/tgx_skins.h"\n')
+    mm.replace('''	_nightThemeToggle = addAction(
+		tr::lng_menu_night_mode(),
+''', '''	addAction(
+		rpl::single(Tgx::SkinsTitle()),
+		{ &st::menuIconPalette }
+	)->setClickedCallback([] { Tgx::ShowSkins(); });
+
+	_nightThemeToggle = addAction(
+		tr::lng_menu_night_mode(),
+''')
+    mm.save()
     # the user's data is always in AppData: upstream keeps it next to the exe when that folder is writable (an
     # administrator's Program Files), and the installer would remove it
     lg = Src(up, S + 'logs.cpp')
@@ -193,10 +209,17 @@ void SetupThemeOptions(''')
             f.replace('	setDescriptionText(tr::lng_intro_about());\n', '''	setDescriptionText(tr::lng_intro_about());
 	const auto bypass = Ui::CreateChild<Ui::LinkButton>(this, Tgx::BypassTitle());
 	bypass->setClickedCallback([] { Tgx::AccountClicked(); });
+	const auto skins = Ui::CreateChild<Ui::LinkButton>(this, Tgx::SkinsTitle());
+	skins->setClickedCallback([] { Tgx::ShowSkins(); });
 	sizeValue() | rpl::on_next([=](QSize size) {
-		bypass->moveToLeft((size.width() - bypass->width()) / 2, size.height() - 2 * bypass->height());
+		const auto gap = 2 * bypass->height();
+		const auto left = (size.width() - bypass->width() - gap - skins->width()) / 2;
+		const auto top = size.height() - 2 * bypass->height();
+		bypass->moveToLeft(left, top);
+		skins->moveToLeft(left + bypass->width() + gap, top);
 	}, bypass->lifetime());
 ''')
+            f.replace('#include "tgx/tgx.h"\n', '#include "tgx/tgx.h"\n#include "tgx/tgx_skins.h"\n')
         if rel == 'boxes/about_box.cpp':
             f.replace('"https://github.com/telegramdesktop/tdesktop")),', '"https://github.com/dexterresurrection/vicetalk")),')
         if rel == 'window/window_main_menu.cpp':
@@ -207,7 +230,15 @@ void SetupThemeOptions(''')
     rv.save()
     # first screen: our icon instead of the plane, the colours of the line
     st = Src(up, S + 'intro/intro_step.cpp')
-    st.replace('#include "intro/intro_step.h"\n', '#include "intro/intro_step.h"\n\n#include "tgx/tgx.h"\n')
+    st.replace('#include "intro/intro_step.h"\n', '#include "intro/intro_step.h"\n\n#include "tgx/tgx.h"\n#include "tgx/tgx_skins.h"\n')
+    # with a skin the cover is its sky and scene, with a theme of Telegram — as before
+    st.replace('''	auto coverHeight = top + st::introCoverHeight;
+	if (coverHeight > 0) {
+''', '''	auto coverHeight = top + st::introCoverHeight;
+	const auto skin = (coverHeight > 0)
+		&& Tgx::PaintSkinCover(p, width(), top, st::introCoverHeight);
+	if (!skin && coverHeight > 0) {
+''')
     st.replace('	st::introCoverIcon.paint(p, planeLeft, planeTop, width());',
                '	Tgx::PaintIntroLogo(p, planeLeft + st::introCoverIconLeft, planeTop, st::introCoverIcon.width());')
     st.replace('		auto color = anim::color(st::introCoverTopBg, st::introCoverBottomBg, y / realHeight);',
@@ -215,7 +246,7 @@ void SetupThemeOptions(''')
                '			? anim::color(QColor(0x16, 0x0a, 0x3d), QColor(0xb8, 0x1f, 0x9b), y / realHeight)\n'
                '			: anim::color(st::introCoverTopBg, st::introCoverBottomBg, y / realHeight);')
     for side in ('	st::introCoverLeft.paint(p, left,', '	st::introCoverRight.paint(p, width() - right'):
-        st.replace(side, '	if (!Tgx::IsVice()) ' + side.strip())
+        st.replace(side, '	if (!skin && !Tgx::IsVice()) ' + side.strip())
     st.save()
     qr = Src(up, S + 'intro/intro_qr.cpp')
     qr.replace('''		p.setBrush(QrActiveColor());
@@ -269,7 +300,11 @@ void SetupThemeOptions(''')
 		Tgx::ConnectionStateChanged(state);
 	}
 	_private->proxyRotation->handleConnectionStateChanged(account, state);''')
-    ap.replace('#include "core/application.h"\n', '#include "core/application.h"\n\n#include "tgx/tgx.h"\n')
+    # the skins: the resource before Telegram reads its theme; the rest when themes can be changed
+    ap.replace('	startLocalStorage();\n\n	style::SetCustomFont(', '	Tgx::RegisterSkins(); // skins.rcc (Cloud Talk)\n	startLocalStorage();\n\n	style::SetCustomFont(')
+    ap.replace('	Window::Theme::Background()->start();\n	checkSystemDarkMode();\n',
+               '	Window::Theme::Background()->start();\n	checkSystemDarkMode();\n	Tgx::SkinsStarted();\n')
+    ap.replace('#include "core/application.h"\n', '#include "core/application.h"\n\n#include "tgx/tgx.h"\n#include "tgx/tgx_skins.h"\n')
     ap.save()
 
     # ---- settings → advanced → connection: bypass mode and our apps
@@ -360,7 +395,7 @@ void SetupThemeOptions(''')
 
     # ---- build files
     cm = Src(up, 'Telegram/CMakeLists.txt')
-    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n    tgx/tgx_shortcuts.cpp\n    tgx/tgx_shortcuts.h\n    tgx/tgx_me.cpp\n    tgx/tgx_me.h\n')
+    cm.replace('    config.h\n', '    config.h\n    tgx/tgx.cpp\n    tgx/tgx.h\n    tgx/tgx_protect.cpp\n    tgx/tgx_protect.h\n    tgx/tgx_signin.cpp\n    tgx/tgx_signin.h\n    tgx/tgx_ourvpn.cpp\n    tgx/tgx_ourvpn.h\n    tgx/tgx_shortcuts.cpp\n    tgx/tgx_shortcuts.h\n    tgx/tgx_skins.cpp\n    tgx/tgx_skins.h\n    tgx/tgx_skins_data.h\n    tgx/tgx_me.cpp\n    tgx/tgx_me.h\n')
     # static Qt6Network: QDnsLookup needs the system's DNS library
     cm.text += '\nif (WIN32)\n    target_link_libraries(Telegram PRIVATE dnsapi)\nendif()\n'
     cm.save()

@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.graphics.Typeface;
+import android.text.TextUtils;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -42,6 +44,8 @@ public class BypassActivity extends BaseFragment {
     private Button refreshButton;
     private RadioGroup choice;
     private LinearLayout donorBox;
+    private LinearLayout waysBox;
+    private TextView waysTitle;
     private LinearLayout codeBox;
     private TextView codeText;
     private View codeButtons;
@@ -118,6 +122,27 @@ public class BypassActivity extends BaseFragment {
         donorBox.setOrientation(LinearLayout.VERTICAL);
         donorBox.setVisibility(View.GONE);
         box.addView(donorBox, row());
+        // every way to sign in at once: the bot in Telegram, the others on the cabinet page that opens with that way first
+        waysBox = new LinearLayout(context);
+        waysBox.setOrientation(LinearLayout.VERTICAL);
+        waysTitle = text(context, "", 15, fg);
+        waysTitle.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(8));
+        waysBox.addView(waysTitle);
+        LinearLayout pair = null;
+        for (int i = 0; i < WAYS.length; i++) {
+            final String via = WAYS[i][0];
+            final Button b = button(context);
+            b.setText(Brand.t(WAYS[i][1], WAYS[i][2]));
+            b.setOnClickListener(v -> startLogin(null, via));
+            if (i % 2 == 0) {
+                pair = new LinearLayout(context);
+                waysBox.addView(pair, row());
+            }
+            final LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            half.leftMargin = i % 2 == 0 ? 0 : AndroidUtilities.dp(8);
+            pair.addView(b, half);
+        }
+        box.addView(waysBox, row());
         accountButton = button(context);
         accountButton.setOnClickListener(v -> onAccountButton());
         box.addView(accountButton, row());
@@ -234,11 +259,11 @@ public class BypassActivity extends BaseFragment {
             stopLogin(null);
             return;
         }
-        startLogin(null);
+        startLogin(null, null);
     }
 
     /** donor == null — the code is confirmed in the cabinet or in the bot; otherwise that app of ours confirms it. */
-    private void startLogin(SharedSignIn.Donor donor) {
+    private void startLogin(SharedSignIn.Donor donor, String via) {
         if (donor != null && !donor.origin.equals(Account.origin(getContext()))) {
             return;   // offered for the account that is not chosen any more
         }
@@ -251,7 +276,7 @@ public class BypassActivity extends BaseFragment {
         Account.startLogin(c, new Account.LoginListener() {
             @Override
             public void onCode(String userCode, String vUrl, String tgUrl) {
-                verificationUrl = vUrl;
+                verificationUrl = page(vUrl, via);
                 telegramUrl = tgUrl;
                 if (donor != null) {
                     askDonor(c, donor, userCode);
@@ -262,6 +287,14 @@ public class BypassActivity extends BaseFragment {
                         "Confirm it in the " + Account.title(c) + " cabinet (or in the bot if Telegram already works). Waiting…"));
                 codeButtons.setVisibility(View.VISIBLE);
                 codeBox.setVisibility(View.VISIBLE);
+                if (via != null) {
+                    final String url = "telegram".equals(via) && !TextUtils.isEmpty(tgUrl) ? tgUrl : verificationUrl;
+                    if (OurApps.testBuild(c)) {   // CI: where the button leads, never the code or the token (they are in the query)
+                        final Uri u = Uri.parse(url);
+                        Log.i("tgx", "sign-in: opens " + u.getScheme() + "://" + u.getHost() + u.getPath() + " via=" + u.getQueryParameter("via"));
+                    }
+                    open(url);
+                }
             }
 
             @Override
@@ -269,6 +302,15 @@ public class BypassActivity extends BaseFragment {
                 stopLogin(error);
             }
         });
+    }
+
+    /** Names of the ways as the cabinet page knows them (LinkDevice.tsx, VIA), and the labels. */
+    private static final String[][] WAYS = {
+            {"telegram", "Telegram", "Telegram"}, {"google", "Google", "Google"}, {"discord", "Discord", "Discord"},
+            {"github", "GitHub", "GitHub"}, {"email", "Почта", "E-mail"}};
+
+    private static String page(String url, String via) {
+        return via == null || TextUtils.isEmpty(url) ? url : url + (url.indexOf('?') < 0 ? "?" : "&") + "via=" + via;
     }
 
     private void stopLogin(String text) {
@@ -297,7 +339,7 @@ public class BypassActivity extends BaseFragment {
                     getParentActivity().startActivityForResult(SharedSignIn.approveIntent(donor, userCode), REQUEST_APPROVE);
                     message(Brand.t("Подтвердите вход в «" + donor.label + "»", "Confirm the sign-in in “" + donor.label + "”"));
                 } catch (Throwable e) {
-                    stopLogin(Brand.t("«" + donor.label + "» не отвечает — войдите по коду", "“" + donor.label + "” does not answer — sign in with a code"));
+                    stopLogin(Brand.t("«" + donor.label + "» не отвечает — войдите другим способом", "“" + donor.label + "” does not answer — sign in another way"));
                 }
             });
         }, "tgx-signin").start();
@@ -341,7 +383,7 @@ public class BypassActivity extends BaseFragment {
                     final Button b = button(donorBox.getContext());
                     b.setText(d.name.isEmpty() ? Brand.t("Войти через «" + d.label + "»", "Sign in through “" + d.label + "”")
                             : Brand.t("Продолжить как " + d.name + " — через «" + d.label + "»", "Continue as " + d.name + " — through “" + d.label + "”"));
-                    b.setOnClickListener(v -> startLogin(d));
+                    b.setOnClickListener(v -> startLogin(d, null));
                     donorBox.addView(b, row());
                 }
                 showDonors();
@@ -416,8 +458,10 @@ public class BypassActivity extends BaseFragment {
                 : Brand.t("Стабильная связь входит в подписку " + service + ". Войдите в аккаунт — серверы возьмутся из вашей подписки.",
                 "The bypass is part of the " + service + " subscription. Sign in — the bypass servers come from your subscription."));
         accountButton.setText(in ? Brand.t("Выйти из аккаунта", "Sign out")
-                : accountButton.getTag() != null ? Brand.t("Отмена", "Cancel")
-                : Brand.t("Войти в " + service + " по коду", "Sign in to " + service + " with a code"));
+                : Brand.t("Отмена", "Cancel"));
+        accountButton.setVisibility(in || accountButton.getTag() != null ? View.VISIBLE : View.GONE);
+        waysBox.setVisibility(!in && accountButton.getTag() == null ? View.VISIBLE : View.GONE);
+        waysTitle.setText(Brand.t("Чем войти в аккаунт " + service + ":", "Sign in to " + service + " with:"));
         showDonors();
         refreshButton.setVisibility(in ? View.VISIBLE : View.GONE);
         final int st = ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState();

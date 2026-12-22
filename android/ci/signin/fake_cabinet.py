@@ -2,6 +2,7 @@
 """The cabinet's sign-in endpoints for the CI checks of shared sign-in (no real service, accounts or tokens):
     fake_cabinet.py <port> <talk-profile.json> <log>"""
 import json
+import os
 import secrets
 import sys
 import threading
@@ -61,7 +62,7 @@ class H(BaseHTTPRequestHandler):
             token = secrets.token_hex(16)
             codes[code] = {'token': token, 'ok': False}
             note('device/request')
-            return self.out(200, {'token': token, 'user_code': code, 'verification_url': f'http://10.0.2.2:{PORT}/device', 'telegram_url': '', 'expires_in': 600, 'interval': 2})
+            return self.out(200, {'token': token, 'user_code': code, 'verification_url': f'http://10.0.2.2:{PORT}/device', 'telegram_url': f'https://t.me/ci?start=webauth_{token}' if os.environ.get('FAKE_TELEGRAM') else '', 'expires_in': 600, 'interval': 2})
         if p == '/api/cabinet/auth/device/approve':
             code = d.get('user_code')
             who = self.headers.get('Authorization', '')

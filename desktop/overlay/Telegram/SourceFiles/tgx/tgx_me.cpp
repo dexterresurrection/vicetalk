@@ -4,6 +4,8 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 */
 #include "tgx/tgx_me.h"
 
+#include "tgx/tgx_skins.h"
+
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -169,12 +171,17 @@ void CheckRequest() {
 	if (op == u"open"_q) {
 		const auto r = RectOf(o.value(u"rect"_q));
 		Active = true;
+		FollowHostSkin(HostSkinFrom(
+			o.value(u"cv_skin"_q).toString(),
+			o.value(u"cv_theme"_q).toString(),
+			o.value(u"cv_season"_q).toString()));
 		ShowButton(true);
 		if (Window.place) {
 			Window.place(r);
 		}
 	} else if (op == u"hide"_q && Active) {
 		Active = false;
+		FollowHostSkin(nullptr);
 		ShowButton(false);
 		if (Window.hide) {
 			Window.hide();
@@ -231,6 +238,7 @@ void MeUnread(int count) {
 void MeBack() {
 	const auto exe = MessengerExe();
 	Active = false;
+	FollowHostSkin(nullptr);
 	ShowButton(false);
 	if (!exe.isEmpty()) {
 		const auto r = Window.geometry ? Window.geometry() : QRect();

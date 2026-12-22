@@ -69,14 +69,17 @@ void AccountClicked();
 [[nodiscard]] QString AppsTitle();
 void OpenApps();
 
-// New Year themes (owner's rule 03.12.2026: the holiday is a theme the person picks, no dates). Settings → Chat settings
-// → Themes, under the usual ones: «Новогодняя ночь» / «Новогодний день» (Vice line: «Vice: новогодняя ночь» /
-// «Vice: новогодний день») = Night (tinted) / Day classic + the holiday. A usual theme turns it off. The holiday changes the icon
-// set of the app (window, taskbar, tray, the person's own shortcuts) and the look of the «Vice apps» page.
+// The holiday (owner's rule 03.12.2026: a theme the person picks, no dates): on while the person's own skin is one of the
+// four New Year ones (tgx_skins.h). It changes the icon set of the app: window, taskbar, tray, the person's own shortcuts.
 [[nodiscard]] bool Festive();
 void SetFestive(bool festive);
-[[nodiscard]] QString XmasThemeName(bool night);
-[[nodiscard]] rpl::producer<QString> XmasThemeMark(bool night); // a check mark on the chosen New Year entry
+// tdata/tgx/theme.json: the four New Year entries of 0.1.2–0.1.3 are already turned into skins.
+[[nodiscard]] bool SkinsMigrated();
+void SetSkinsMigrated();
+
+[[nodiscard]] QString ProgramDir(); // the folder of the executable, with a slash
+[[nodiscard]] bool TestBuild();     // the public test api key: CI hooks work
+
 // The icon set of the theme: cloud | cloud-xmas | vice | vice-xmas (the line of this install × the holiday);
 // both sets are in every build (qrc), Window::Logo() / LogoNoMargin() return the images of the current one.
 [[nodiscard]] QString IconKey();

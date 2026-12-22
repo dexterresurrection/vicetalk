@@ -32,12 +32,13 @@ upstream sources this is the complete corresponding source of the published buil
   untouched (Telegram API terms 3.3).
 - Two lines from one build: the Vice APK is the Cloud APK with another `assets/brand.json` and launcher alias,
   signed with the same key; on Windows the line comes from the installer (`brand.json` next to the exe).
-- **12 themes of our design kit** (Android; the same set as in our other apps): Settings → «Тема» opens the sheet
+- **12 themes of our design kit** (Android and Windows; the same set as in our other apps): Settings → «Тема» opens the sheet
   «Оформление» with live cards in two groups, «Vice» and «Классические». Each one is a Telegram theme
   (`tools/make_skins.py`: colours of the theme, texts checked for 4.5:1 contrast), the chat list has the theme's live
   sky behind it and chats have its sky and scene as a still wallpaper. Four of them are the New Year themes (a choice,
-  no dates). Inside our messenger the app follows the messenger's theme. Windows — Settings → Chat settings → Themes,
-  «Новогодняя ночь» / «Новогодний день» (Vice: «Vice: новогодняя ночь» / «Vice: новогодний день») under the usual themes. The app icon follows the theme while the app runs: Android launcher aliases (switched only
+  no dates). Inside our messenger the app follows the messenger's theme. Windows — the same 12
+  themes and wallpapers (`tools/make_skins_desktop.py`; `skins.rcc` next to the exe): the list «Оформление» in the main
+  menu, in Settings → Chat settings and on the first screen; Telegram's own themes stay under it. The app icon follows the theme while the app runs: Android launcher aliases (switched only
   when the app is in the background), Windows window / taskbar / tray icons and the person's own shortcuts. Every
   build carries both icon sets.
 

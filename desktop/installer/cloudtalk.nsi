@@ -1,6 +1,6 @@
 ; Cloud Talk / Vice Talk for Windows — installer on the shared CloudVPN kit (cloudinstaller.nsh, copy of
 ; /root/cloudvpn-windows/installer/kit, commit in kit-commit.txt).
-;   makensis -DSTAGE=<dir with CloudTalk.exe, xray.exe, talk.json> -DVERSION=0.1.0 -DOUTFILE=CloudTalk-Setup.exe cloudtalk.nsi
+;   makensis -DSTAGE=<dir with CloudTalk.exe, xray.exe, talk.json, skins.rcc> -DVERSION=0.1.0 -DOUTFILE=CloudTalk-Setup.exe cloudtalk.nsi
 ;   makensis -DCI_BRAND=vice … -DOUTFILE=ViceTalk-Setup.exe cloudtalk.nsi
 ; talk.json (api keys, bypass profiles) is made on our side at release time and is never in the repository.
 Unicode true
@@ -63,6 +63,7 @@ Section "main"
   File "${STAGE}\${CI_EXE}"
   File "${STAGE}\xray.exe"
   File "${STAGE}\talk.json"
+  File "${STAGE}\skins.rcc"   ; the 12 skins (tools/pack_skins_rcc.py)
   ; both icon sets (usual and New Year, both lines): the app points the person's own shortcuts at the set of its theme
   SetOutPath "$INSTDIR\icons"
   File "${__FILEDIR__}\icons\cloud.ico"
@@ -99,6 +100,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${CI_EXE}"
   Delete "$INSTDIR\xray.exe"
   Delete "$INSTDIR\talk.json"
+  Delete "$INSTDIR\skins.rcc"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\icons"
   !insertmacro CI_REMOVE_SHORTCUTS

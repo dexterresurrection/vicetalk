@@ -25,6 +25,8 @@ print(json.dumps({'api_id': s['api_id'], 'api_hash': s['api_hash'], 'version': v
                   'downloads': 'https://cabinet.zjd.uk/app/downloads.json', 'bypass': {'mode': 'auto'}}, separators=(',', ':')))
 PY
 umask 022
+# the 12 skins: the resource next to the exe (colours and pictures can be corrected without building the exe again)
+python3 "$ROOT/tools/pack_skins_rcc.py" "$STAGE/CloudTalk/skins.rcc"
 mkdir -p "$OUT"
 cd "$ROOT/desktop/installer"
 for k in cloud cloud-xmas vice vice-xmas; do [ -f "icons/$k.ico" ] || { echo "no desktop/installer/icons/$k.ico"; exit 1; }; done

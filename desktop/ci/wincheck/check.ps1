@@ -3,7 +3,11 @@
 #  2. Telegram blocked for CloudTalk.exe by Windows Firewall (as from Russia), our test bypass server (VLESS + Reality)
 #     on the runner, talk.json with Telegram Desktop's public development keys and that server;
 #  3. CloudTalk.exe: direct attempt fails → bypass turns on by itself → connected through xray; screenshot;
-#  4. Vice installer over it: own folder, brand vice, Cloud removed, window title «Vice Talk», connects too.
+#  4. Vice installer over it: own folder, brand vice, Cloud removed, window title «Vice Talk», connects too;
+#  5. the 12 skins (0.1.6): the New Year theme of the published 0.1.3 becomes a skin after the update, every skin on the
+#     first screen, in Telegram's own preview of a theme (chat list, messages, wallpaper) and in the list «Оформление»,
+#     the choice after a restart (a dark and a light one), the messenger's skin (me-open.json), the icon set, a new Vice
+#     install. Screens behind the sign-in to Telegram need a real account: not checked here.
 $ErrorActionPreference = 'Continue'
 $R = "$PWD\results"; New-Item -ItemType Directory -Force $R | Out-Null
 $SUM = "$R\summary.txt"; '' | Out-File $SUM -Encoding utf8
@@ -101,6 +105,7 @@ $tgx = "$env:APPDATA\Cloud Talk\tdata\tgx"
 $cabs = @{ cloud = "$R\cabinet.log"; vice = "$R\cabinet-vice.log" }; $ports = @{ cloud = 8081; vice = 8082 }
 New-Item -ItemType Directory -Force C:\cab, C:\donor, C:\donorfake | Out-Null
 "{`"xray`":[$outb],`"mtproto`":[]}" | Out-File C:\cab\talk-profile.json -Encoding ascii
+$env:FAKE_TELEGRAM = '1'   # the fake cabinets give a link to a bot, as the real ones do
 foreach ($x in 'cloud','vice') {
   New-Item -ItemType File -Force $cabs[$x] | Out-Null
   $null = Start-Process python -ArgumentList "$PWD\..\..\..\android\ci\signin\fake_cabinet.py","$($ports[$x])",'C:\cab\talk-profile.json',$cabs[$x] -PassThru -WindowStyle Hidden
@@ -171,6 +176,17 @@ function run-signin($dir, $mode, $until, $seconds, $keep = $false, $service = 'c
   return "$t"
 }
 $script:sshot = 0
+# every way to sign in (the owner, 22.12.2026): the window with the five of them (screenshot), where each link leads
+function check-ways($dir, $name, $service) {
+  $t = run-signin $dir 'ways' 'sign-in: ways shown' 60 $false $service
+  if ($t -match 'sign-in: ways shown 5') { ok "${name}: the window with 5 ways to sign in (signin-$($script:sshot).png)" } else { bad "${name}: the window with the ways to sign in" }
+  $t = run-signin $dir 'way:telegram,google,discord,github,email' 'sign-in: opens \S+ via=email' 60 $false $service
+  if ($t -match 'sign-in: opens https://t\.me/ci(\s|$)') { ok "${name}: Telegram — the link to the bot" } else { bad "${name}: Telegram — no link to the bot" }
+  foreach ($via in 'google','discord','github','email') {
+    if ($t -match "sign-in: opens http://\S+/device via=$via") { ok "${name}: $via — the page of the cabinet with this way" } else { bad "${name}: $via — the link" }
+  }
+  if ($t -split "`n" | Select-String 'Tgx:.*([0-9A-F]{4}-[0-9A-F]{4}|webauth_|[ar]-[0-9a-f]{16})') { bad "${name}: a code or a token in the log" } else { ok "${name}: no codes and no tokens in the log" }
+}
 function check-signin($dir, $line, $service) {
   $tag = if ($line -eq $service) { $line } else { "$line line, $service account" }
   $other = if ($service -eq 'vice') { 'cloud' } else { 'vice' }
@@ -216,8 +232,82 @@ function check-signin($dir, $line, $service) {
   Remove-NetFirewallRule -DisplayName 'talk-block-signin' -ErrorAction SilentlyContinue
 }
 
-# ---------- New Year theme (owner's rule 03.12.2026): both icon sets are installed; the holiday on → the person's own
-# shortcut to the exe takes the holiday .ico, back to a usual theme → the usual one (window and taskbar: screenshots)
+# ---------- the skins (tgx_skins.cpp; hooks TGX_CI_SKIN / TGX_CI_SKINS work with the public test key only)
+$data = "$env:APPDATA\Cloud Talk"
+$allSkins = 'vice-night','vice-day','vice-sunset','vice-ocean','vice-noir','vice-tropics','vice-xmas-night','vice-xmas-day','dark','ff7','xmas-night','xmas-day'
+# starts the client with a hook until $until is in its log; returns the log, the client is closed unless $keep
+function run-skin($dir, $one, $all, $until, $seconds, $shot = '', $keep = $false) {
+  $talkcfg | Out-File "$dir\talk.json" -Encoding ascii
+  Remove-Item "$data\log.txt" -ErrorAction SilentlyContinue
+  $env:TGX_CI_SKIN = $one; $env:TGX_CI_SKINS = $all
+  $script:skinProc = start-talk "$dir\CloudTalk.exe"
+  $env:TGX_CI_SKIN = ''; $env:TGX_CI_SKINS = ''
+  $deadline = (Get-Date).AddSeconds($seconds); $t = ''
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep 1
+    $t = Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue
+    if ($t -match $until) { break }
+  }
+  Start-Sleep 2
+  if ($shot) { shot $shot }
+  $t = Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue
+  if (-not $keep) { Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+  (($t -split "`n") | Select-String 'Tgx: skin|Theme Error|Theme Warning') | Out-File "$R\skins-log.txt" -Append -Encoding utf8
+  return "$t"
+}
+function check-skins($dir, $name) {
+  if (Test-Path "$dir\skins.rcc") { ok "${name}: skins.rcc installed" } else { bad "${name}: no skins.rcc"; return }
+  $out = "$R\skins"
+  $t = run-skin $dir 'vice-ocean' $out 'skin: check done' 120
+  foreach ($s in $allSkins) {
+    $files = (Test-Path "$out\$s-start.png") -and (Test-Path "$out\$s-chat.png")
+    if ($t -match "skin: chosen, own $s, night [01]" -and $t -match "skin: check $s ok" -and $files) { ok "${name}: skin $s — chosen, first screen and chat drawn" } else { bad "${name}: skin $s" }
+  }
+  if ($t -match 'skin: check list ok') { ok "${name}: the list «Оформление» drawn" } else { bad "${name}: the list" }
+  if ($t -match 'Theme (Error|Warning)|NOT applied|skin: no ') { bad "${name}: errors of themes in the log" } else { ok "${name}: no errors of themes in the log" }
+  $t = run-skin $dir '' '' 'skin: start' 60 "$($name -replace ' ', '')-restart-dark"
+  if ($t -match 'skin: start, own vice-ocean, night 1') { ok "${name}: the dark skin is there after a restart" } else { bad "${name}: after a restart: $(($t -split "`n") | Select-String 'skin: start')" }
+  $t = run-skin $dir 'vice-tropics' '' 'skin: chosen' 60
+  $t = run-skin $dir '' '' 'skin: start' 60 "$($name -replace ' ', '')-restart-light"
+  if ($t -match 'skin: start, own vice-tropics, night 0') { ok "${name}: the light skin is there after a restart" } else { bad "${name}: after a restart: $(($t -split "`n") | Select-String 'skin: start')" }
+}
+
+# ---------- the published 0.1.3 with its New Year theme → this version over it: the New Year skin of the same half of the day
+function check-migration($old, $setup, $dir) {
+  Start-Process $old -ArgumentList '/S' -Wait
+  $was = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudTalk' -ErrorAction SilentlyContinue).DisplayVersion
+  note "migration: installed $was"
+  $talkcfg | Out-File "$dir\talk.json" -Encoding ascii
+  $p = start-talk "$dir\CloudTalk.exe"; Start-Sleep 12
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  if (Test-Path "$tgx\bypass.json") { ok "migration: $was has made its data folder" } else { bad "migration: no data of $was" }
+  '{"xmas":true}' | Out-File "$tgx\theme.json" -Encoding ascii
+  $p = start-talk "$dir\CloudTalk.exe"; Start-Sleep 8; shot "migration-before-$was"
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  Start-Process $setup -ArgumentList '/S' -Wait
+  $now = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudTalk' -ErrorAction SilentlyContinue).DisplayVersion
+  if ($now -eq $ver -and $was -ne $ver) { ok "migration: $was → $now over it" } else { bad "migration: version '$was' → '$now', want $ver" }
+  $t = run-skin $dir '' '' 'skin: start' 60 'migration-after'
+  if ($t -match 'skin: New Year theme of an earlier version, own xmas-(day|night)') { ok "migration: the New Year theme became the skin xmas-$($Matches[1])" } else { bad 'migration: the New Year theme is lost' }
+  $t = run-skin $dir '' '' 'skin: start' 60
+  if ($t -match 'skin: start, own xmas-(day|night)' -and $t -notmatch 'earlier version') { ok 'migration: once, the skin stays after a restart' } else { bad 'migration: the second start' }
+}
+
+# a new install of the Vice line starts in «Vice ночь»; «Night mode» of the menu goes to its pair «Vice день»
+function check-fresh-vice($dir) {
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+  Rename-Item $data "$data (saved)"
+  New-Item -ItemType Directory -Force $data | Out-Null
+  $t = run-skin $dir '' '' 'skin: start' 60 'vice-fresh'
+  if ($t -match 'skin: start, own vice-night, night 1') { ok 'Vice: a new install starts in «Vice ночь»' } else { bad "Vice: a new install: $(($t -split "`n") | Select-String 'Tgx: skin')" }
+  $t = run-skin $dir 'toggle' '' 'skin: toggled' 60 'vice-fresh-toggled'
+  if ($t -match 'skin: toggled, own vice-day, night 0') { ok 'Vice: «Night mode» goes from «Vice ночь» to «Vice день»' } else { bad "Vice: «Night mode»: $(($t -split "`n") | Select-String 'Tgx: skin')" }
+  Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path $data) { bad 'Vice: the data folder of the new install is still in use' } else { Rename-Item "$data (saved)" $data }
+}
+
+# ---------- both icon sets are installed; a New Year skin → the person's own shortcut to the exe takes the holiday .ico,
+# another skin → the usual one (window and taskbar: screenshots)
 function check-xmas($dir, $key, $name) {
   foreach ($k in 'cloud','cloud-xmas','vice','vice-xmas') { if (Test-Path "$dir\icons\$k.ico") { ok "${name}: icons\$k.ico installed" } else { bad "${name}: no icons\$k.ico" } }
   Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 1
@@ -225,10 +315,9 @@ function check-xmas($dir, $key, $name) {
   $ws = New-Object -ComObject WScript.Shell
   $s = $ws.CreateShortcut($lnk); $s.TargetPath = "$dir\CloudTalk.exe"; $s.Save()
   New-Item -ItemType Directory -Force $tgx | Out-Null
-  foreach ($step in @(@{ json = '{"xmas":true}'; want = "$key-xmas" }, @{ json = "{`"xmas`":false,`"shortcuts`":`"$key-xmas`"}"; want = $key })) {
-    $step.json | Out-File "$tgx\theme.json" -Encoding ascii
-    $p = start-talk "$dir\CloudTalk.exe"
-    Start-Sleep 15
+  foreach ($step in @(@{ skin = 'xmas-night'; want = "$key-xmas" }, @{ skin = 'vice-noir'; want = $key })) {
+    $t = run-skin $dir $step.skin '' "skin: chosen, own $($step.skin)" 60 '' $true
+    Start-Sleep 5   # the shortcuts are written by a thread of their own
     shot "$($name -replace ' ', '')-theme-$($step.want)"
     Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
     $icon = $ws.CreateShortcut($lnk).IconLocation
@@ -236,7 +325,7 @@ function check-xmas($dir, $key, $name) {
     $j = Get-Content "$tgx\theme.json" -Raw
     if ($j -match "`"shortcuts`":`"$($step.want)`"") { ok "${name}: theme.json remembers $($step.want)" } else { bad "${name}: theme.json $j" }
   }
-  Remove-Item $lnk, "$tgx\theme.json" -ErrorAction SilentlyContinue
+  Remove-Item $lnk -ErrorAction SilentlyContinue
 }
 
 # ---------- next to our messenger (0.1.3, TALK-IN-ME.md): its request %APPDATA%\Cloud Talk\me-open.json — Talk puts its
@@ -261,7 +350,7 @@ function check-me($dir, $name) {
   for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep 1; $p.Refresh(); $h = $p.MainWindowHandle }
   if ($h -eq [IntPtr]::Zero) { bad "${name} me: no main window"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; return }
   Start-Sleep 3
-  me-request '"op":"open","rect":[160,110,880,620],"line":"vice"'
+  me-request '"op":"open","rect":[160,110,880,620],"line":"vice","cv_theme":"vice-night","cv_season":"none","cv_skin":"vice-noir"'
   Start-Sleep 4
   $wr = New-Object MeWin+RECT   # имена переменных в PowerShell без учёта регистра: прежнее имя затирало папку итогов (shot)
   [void][MeWin]::GetWindowRect($h, [ref]$wr)
@@ -273,6 +362,10 @@ function check-me($dir, $name) {
   shot "me-open-$name"
   me-request '"op":"hide"'
   Start-Sleep 3
+  $t = Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue
+  if ($t -match 'skin: host vice-noir') { ok "${name} me: the messenger's skin is on" } else { bad "${name} me: the messenger's skin" }
+  $own = if ($t -match 'skin: start, own ([a-z0-9-]+)') { $Matches[1] } else { '?' }
+  if ($t -match "skin: own again, own $own" -and $own -ne 'vice-noir') { ok "${name} me: the own theme ($own) is back after the messenger, not replaced" } else { bad "${name} me: the own theme after the messenger ($own)" }
   if (-not [MeWin]::IsWindowVisible($h)) { ok "${name} me: «hide» hid the window" } else { bad "${name} me: the window stayed after «hide»" }
   if ((Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) { ok "${name} me: Talk keeps running in the tray" } else { bad "${name} me: Talk exited on «hide»" }
   if (Test-Path "$env:APPDATA\Cloud Talk\me.json") { note "${name} me: me.json = $(Get-Content "$env:APPDATA\Cloud Talk\me.json" -Raw)" } else { note "${name} me: no me.json yet (written when the unread number changes)" }
@@ -283,13 +376,16 @@ function check-me($dir, $name) {
 
 # ---------- Cloud
 if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
-  Start-Process "$env:TEMP\CloudTalk-Setup.exe" -ArgumentList '/S' -Wait
   $dir = 'C:\Program Files\Cloud Talk'
-  foreach ($f in 'CloudTalk.exe','xray.exe','talk.json','brand.json','uninstall.exe') { if (Test-Path "$dir\$f") { ok "Cloud: $f installed" } else { bad "Cloud: no $f" } }
+  if (Test-Path 'old-url.txt') { check-migration (Get-Content 'old-url.txt' -First 1).Trim() "$env:TEMP\CloudTalk-Setup.exe" $dir } else { bad 'migration: no published installer to update from' }
+  Start-Process "$env:TEMP\CloudTalk-Setup.exe" -ArgumentList '/S' -Wait
+  foreach ($f in 'CloudTalk.exe','xray.exe','talk.json','brand.json','skins.rcc','uninstall.exe') { if (Test-Path "$dir\$f") { ok "Cloud: $f installed" } else { bad "Cloud: no $f" } }
   if ((Get-Content "$dir\brand.json" -Raw) -match '"brand":"cloud"') { ok 'Cloud: brand.json cloud' } else { bad "Cloud: brand.json $(Get-Content "$dir\brand.json" -Raw)" }
   if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Cloud Talk.lnk") { ok 'Cloud: Start menu shortcut' } else { note 'Cloud: no Start menu shortcut in ProgramData' }
   run-line $dir 'cloud' 'Cloud Talk'
+  check-skins $dir 'Cloud Talk'
   check-me $dir 'Cloud Talk'
+  check-ways $dir 'Cloud Talk' 'cloud'
   check-signin $dir 'cloud' 'cloud'
   check-xmas $dir 'cloud' 'Cloud Talk'
 }
@@ -344,6 +440,11 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   if (-not (Test-Path 'C:\Program Files\Cloud Talk\CloudTalk.exe')) { ok 'Vice: Cloud line removed' } else { bad 'Vice: Cloud line still installed' }
   if ((Get-Content "$vdir\brand.json" -Raw) -match '"brand":"vice"') { ok 'Vice: brand.json vice' } else { bad 'Vice: brand.json' }
   run-line $vdir 'vice' 'Vice Talk'
+  $t = run-skin $vdir '' '' 'skin: start' 60
+  if ($t -match 'skin: start, own (?!telegram)[a-z0-9-]+') { ok "Vice: the skin chosen in the Cloud line stays ($(($t -split "`n") | Select-String 'skin: start'))" } else { bad 'Vice: the skin of the Cloud line is lost' }
+  check-skins $vdir 'Vice Talk'
+  check-me $vdir 'Vice Talk'
+  check-fresh-vice $vdir
   # who was signed in as the Cloud line stays signed in, with the account and its servers
   Copy-Item C:\cab\account-cloud.json "$tgx\account.json" -Force -ErrorAction SilentlyContinue
   $v0 = cab-count 'vice' '.'
@@ -361,6 +462,7 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   '{"account":"cloud","name":"X","refresh_protected":"AAECAwQFBgcICQ=="}' | Out-File "$tgx\account.json" -Encoding ascii
   $t = run-signin $vdir 'list' 'can confirm' 40 $true
   if ($t -match 'not readable on this Windows account' -and $t -notmatch 'profiles from the account') { ok 'an unreadable session is just a sign-out' } else { bad 'an unreadable session' }
+  check-ways $vdir 'Vice Talk' 'vice'
   check-signin $vdir 'vice' 'vice'
   check-signin $vdir 'vice' 'cloud'
   check-xmas $vdir 'vice' 'Vice Talk'
@@ -370,6 +472,7 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   Start-Process "$vdir\uninstall.exe" -ArgumentList '/S' -Wait
   Start-Sleep 3
   if (-not (Test-Path "$vdir\CloudTalk.exe")) { ok 'uninstall /S removed the program' } else { bad 'uninstall left the program' }
+  if (-not (Test-Path "$vdir\skins.rcc")) { ok 'uninstall /S removed the skins' } else { bad 'uninstall left skins.rcc' }
   if (-not (Test-Path "$vdir\icons")) { ok 'uninstall /S removed the icons folder' } else { bad 'uninstall left the icons folder' }
   if (Test-Path "$env:APPDATA\Cloud Talk") { ok 'uninstall kept the user data folder' } else { note 'no user data folder after uninstall' }
 }

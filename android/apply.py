@@ -327,9 +327,12 @@ def main():
     start = ia.text.index('            loadTexture(v -> {\n                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);\n                paint.setColor(ThemeColors.TELEGRAM_COLOR);')
     end = ia.text.index('            }, 22);', start) + len('            }, 22);')
     ia.text = ia.text[:start] + '            loadTexture(v -> uk.zjd.tgx.Brand.introIcon(dp(ICON_HEIGHT_DP)), 22);' + ia.text[end:]
-    # the icon is drawn on the page colour: drawn again when the theme changes; the sun/moon button keeps the line's themes
+    # the icon is drawn on the page colour: drawn again when the theme changes; the sun/moon button keeps the line's themes.
+    # Into the same texture (rebind = false): the native code keeps the id of the icon in its shape from onSurfaceCreated
+    # (IntroRenderer.c telegram_sphere; only the masks are made again in setBackgroundColor), so a new id left it with a
+    # deleted texture — the white dial of the «fast» page showed instead of the icon until a restart (0.1.6)
     ia.sub(r'( +)(eglThread\.loadTexture\(eglThread\.telegramMaskProvider, 23, true\);)',
-           r'\1eglThread.loadTexture(v -> uk.zjd.tgx.Brand.introIcon(dp(ICON_HEIGHT_DP)), 22, true);\n\1\2', min_count=2)
+           r'\1eglThread.loadTexture(v -> uk.zjd.tgx.Brand.introIcon(dp(ICON_HEIGHT_DP)), 22, false);\n\1\2', min_count=2)
     ia.replace('String dayThemeName = "Blue";', 'String dayThemeName = uk.zjd.tgx.Brand.isVice() ? "Vice Day" : "Blue";')
     ia.replace('String nightThemeName = "Night";', 'String nightThemeName = uk.zjd.tgx.Brand.isVice() ? "Vice Night" : "Night";')
     # the bypass (and the sign-in to it) is reachable before the sign-in to Telegram: without it there is no way in from Russia
