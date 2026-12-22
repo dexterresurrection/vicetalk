@@ -394,17 +394,15 @@ FunctionEnd
 
 ; ---------- смена линии (Cloud ↔ Vice) ----------
 
-; в .onInit, после SetRegView 64: UNKEY — ключ «Программ и компонентов» (общий у линий; HKLM, иначе HKCU). Если программа стоит
+; в .onInit, после SetRegView 64: UNKEY — ключ «Программ и компонентов» (общий у линий, HKLM). Если программа стоит
 ; в папке другой линии («…\Cloud VPN» при установке Vice VPN), ставим рядом свою, а прежнюю запоминаем для CI_TAKEOVER.
 ; Папку берём из InstallLocation ключа (InstallDirRegKey читает реестр до SetRegView и может её не увидеть).
 !macro CI_ONINIT UNKEY
   !ifdef CI_OTHERNAME
     Push $0
     Push $1
+    ; запись общая для компьютера (HKLM): так её пишут все наши установщики
     ReadRegStr $0 HKLM "${UNKEY}" "InstallLocation"
-    ${If} $0 == ""
-      ReadRegStr $0 HKCU "${UNKEY}" "InstallLocation"   ; программа ставится для одного пользователя (ключ в HKCU)
-    ${EndIf}
     !insertmacro CI_LOG "oninit: InstallLocation=$0 INSTDIR=$INSTDIR"
     ${If} $0 == ""
       StrCpy $0 "$INSTDIR"
