@@ -396,13 +396,35 @@ if ($dir -and (Test-Path "$dir\CloudTalk.exe")) {
   $setup = "CloudTalk-Setup-$ver.exe"
   Copy-Item "$env:TEMP\CloudTalk-Setup.exe" "C:\updsrv\$setup"
   $sha = (Get-FileHash "C:\updsrv\$setup" -Algorithm SHA256).Hash.ToLower()
-  @{ products = @{ 'talk-win' = @{ title = 'Cloud Talk'; version = $ver; notes = 'CI'; files = @(@{ label = 'Windows'; flavor = 'talk-win'; name = $setup; sha256 = $sha; server = "http://127.0.0.1:8080/$setup" }) } } } | ConvertTo-Json -Depth 8 | Out-File C:\updsrv\downloads.json -Encoding ascii
+  $size = (Get-Item "C:\updsrv\$setup").Length
+  # the entry is signed (dsig) by the check's own TEST key: only CI builds accept it, through talk.json «test_dlsign_key»
+  $sign = "$PSScriptRoot\dlsign_test.py"
+  $dsig = (& python $sign sign 'talk-win' $ver 'talk-win' $setup $sha $size).Trim()
+  $list = { param($sig) @{ products = @{ 'talk-win' = @{ title = 'Cloud Talk'; version = $ver; notes = 'CI'; files = @(@{ label = 'Windows'; flavor = 'talk-win'; name = $setup; sha256 = $sha; size = $size; dsig = $sig; server = "http://127.0.0.1:8080/$setup" }) } } } | ConvertTo-Json -Depth 8 | Out-File C:\updsrv\downloads.json -Encoding ascii }
   $web = Start-Process python -ArgumentList '-m','http.server','8080','--bind','127.0.0.1' -WorkingDirectory C:\updsrv -PassThru -WindowStyle Hidden
   Start-Sleep 2
   $old = $talkcfg | ConvertFrom-Json
   $old.version = '0.0.9'
   $old | Add-Member -NotePropertyName downloads -NotePropertyValue 'http://127.0.0.1:8080/downloads.json' -Force
+  $old | Add-Member -NotePropertyName test_dlsign_key -NotePropertyValue ((& python $sign pub).Trim()) -Force
   ($old | ConvertTo-Json -Depth 20 -Compress) | Out-File "$dir\talk.json" -Encoding ascii
+  # first a list whose signature does not match (the size is not the one signed): the update must not even be offered
+  & $list ($(& python $sign sign 'talk-win' $ver 'talk-win' $setup $sha ($size + 1)).Trim())
+  Remove-Item "$env:APPDATA\Cloud Talk\log.txt" -ErrorAction SilentlyContinue
+  $env:TGX_CI_AUTO_UPDATE = '1'
+  $badp = start-talk "$dir\CloudTalk.exe"
+  $env:TGX_CI_AUTO_UPDATE = ''
+  $deadline = (Get-Date).AddSeconds(90); $skipped = $false
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep 3
+    $t = Get-Content "$env:APPDATA\Cloud Talk\log.txt" -Raw -ErrorAction SilentlyContinue
+    if ($t -match 'is not signed in the download list, skipped') { $skipped = $true; break }
+  }
+  Start-Sleep 5
+  $t = Get-Content "$env:APPDATA\Cloud Talk\log.txt" -Raw -ErrorAction SilentlyContinue
+  if ($skipped -and $t -notmatch 'update installer started|update downloaded') { ok 'update: an entry with a wrong signature is not downloaded' } else { bad 'update: wrong signature not refused' }
+  Stop-Process -Id $badp.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+  & $list $dsig
   Remove-Item "$env:APPDATA\Cloud Talk\log.txt" -ErrorAction SilentlyContinue
   $env:TGX_CI_AUTO_UPDATE = '1'
   $oldp = start-talk "$dir\CloudTalk.exe"

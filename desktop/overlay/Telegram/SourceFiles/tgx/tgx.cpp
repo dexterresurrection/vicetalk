@@ -45,6 +45,8 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include <QtGui/QPixmap>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QHostInfo>
+
+#include <openssl/evp.h>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
@@ -959,6 +961,57 @@ private:
 // ---------------------------------------------------------------- in-app update: the installer is downloaded here (resume,
 // three mirrors), its sha256 is checked against downloads.json, then it runs silently and opens the program again
 
+// The entry of the download list carries our signature (field dsig): the list sits in a bucket and on GitHub, and whoever gets
+// to them could swap the installer together with its sha256 next to it. Ed25519 over the same message as the other programs
+// (cloudvpn-design/go/dlsign): the signature is bound to the product, version, flavor and file name. CI builds (the public
+// test API key) also accept the check's own key from talk.json «test_dlsign_key»; a release build knows only ours.
+constexpr auto kDownloadKey = "PmNMCGPJJmrmpD4Dhi0ETkIwiGc5Bu4ZDo+ppEdFM6Y=";
+
+bool Ed25519Valid(const QByteArray &key, const QByteArray &message, const QByteArray &signature) {
+	if (key.size() != 32 || signature.size() != 64) {
+		return false;
+	}
+	const auto pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, reinterpret_cast<const unsigned char*>(key.constData()), key.size());
+	if (!pkey) {
+		return false;
+	}
+	const auto ctx = EVP_MD_CTX_new();
+	const auto ok = ctx
+		&& EVP_DigestVerifyInit(ctx, nullptr, nullptr, nullptr, pkey) == 1
+		&& EVP_DigestVerify(
+			ctx,
+			reinterpret_cast<const unsigned char*>(signature.constData()),
+			signature.size(),
+			reinterpret_cast<const unsigned char*>(message.constData()),
+			message.size()) == 1;
+	EVP_MD_CTX_free(ctx);
+	EVP_PKEY_free(pkey);
+	return ok;
+}
+
+bool DownloadSigned(const QString &product, const QString &version, const QString &flavor, const QString &name, const QString &sha, qint64 size, const QString &dsig) {
+	if (!QRegularExpression(u"^[0-9a-fA-F]{64}$"_q).match(sha).hasMatch() || size <= 0) {
+		return false;
+	}
+	for (const auto &field : { product, version, flavor, name }) {   // a line break inside a field would shift the fields
+		if (field.isEmpty() || field.contains('\n') || field.contains('\r')) {
+			return false;
+		}
+	}
+	const auto message = QStringList{ u"cloudvpn-download/1"_q, product, version, flavor, name, sha.toLower(), QString::number(size) }.join('\n').toUtf8();
+	const auto signature = QByteArray::fromBase64(dsig.trimmed().toLatin1());
+	auto keys = QStringList{ QString::fromLatin1(kDownloadKey) };
+	if (TestBuild()) {
+		keys.push_back(GetBrand().json.value(u"test_dlsign_key"_q).toString());
+	}
+	for (const auto &key : keys) {
+		if (!key.isEmpty() && Ed25519Valid(QByteArray::fromBase64(key.toLatin1()), message, signature)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 class UpdateDownload final : public QObject {
 public:
 	UpdateDownload(QStringList urls, QString name, QString sha256)
@@ -1021,7 +1074,7 @@ private:
 				hash.addData(&file);
 				file.close();
 			}
-			if (_sha256.isEmpty() || QString::fromLatin1(hash.result().toHex()) == _sha256) {
+			if (!_sha256.isEmpty() && QString::fromLatin1(hash.result().toHex()) == _sha256) {   // signed together with the entry
 				QFile::remove(_path);
 				QFile::rename(_path + u".part"_q, _path);
 				install();
@@ -1098,11 +1151,20 @@ void CheckUpdates() {
 		auto urls = QStringList();
 		auto name = QString();
 		auto sha = QString();
+		auto signedEntry = false;
 		for (const auto &v : product.value(u"files"_q).toArray()) {
 			const auto f = v.toObject();
 			if (f.value(u"name"_q).toString().endsWith(u".exe"_q)) {
 				name = f.value(u"name"_q).toString();
 				sha = f.value(u"sha256"_q).toString();
+				signedEntry = DownloadSigned(
+					GetBrand().product,
+					latest,
+					f.value(u"flavor"_q).toString(),
+					name,
+					sha,
+					qint64(f.value(u"size"_q).toDouble()),
+					f.value(u"dsig"_q).toString());
 				for (const auto key : { u"bucket"_q, u"server"_q, u"github"_q }) {   // the RU mirror first
 					const auto link = f.value(key).toString();
 					if (!link.isEmpty()) {
@@ -1113,6 +1175,10 @@ void CheckUpdates() {
 			}
 		}
 		if (urls.isEmpty() || !name.contains(QRegularExpression(u"^[A-Za-z0-9._-]+\\.exe$"_q))) {
+			return;
+		}
+		if (!signedEntry) {   // not offered at all: such a file is neither downloaded nor run
+			LOG(("Tgx: update %1 is not signed in the download list, skipped").arg(latest));
 			return;
 		}
 #ifdef Q_OS_WIN

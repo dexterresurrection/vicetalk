@@ -24,6 +24,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
@@ -256,6 +257,7 @@ public class BypassActivity extends BaseFragment {
             return;
         }
         if (accountButton.getTag() != null) {   // a sign-in is in progress: the button cancels it
+            Account.abandonLogin(c);
             stopLogin(null);
             return;
         }
@@ -498,6 +500,11 @@ public class BypassActivity extends BaseFragment {
     public void onResume() {
         super.onResume();
         AndroidUtilities.runOnUIThread(refresh, 2000);
+        if (accountButton != null && accountButton.getTag() == null && Account.loginPending(getContext())) {
+            startLogin(null, null);   // the started sign-in: the same code again, waiting for its confirmation
+        } else if (accountButton != null && accountButton.getTag() == null && Account.loggedIn(getContext())) {
+            update();                 // confirmed while the screen was away (resumeLogin)
+        }
         loadDonors();
     }
 
@@ -510,6 +517,7 @@ public class BypassActivity extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         Account.cancelLogin();
+        Account.resumeLogin(ApplicationLoader.applicationContext);   // the sign-in goes on without the screen until the code expires
         super.onFragmentDestroy();
     }
 }

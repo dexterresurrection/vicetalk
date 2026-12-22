@@ -180,6 +180,27 @@ adb shell am force-stop $PKG; adb shell monkey -p $PKG -c android.intent.categor
 : > results/cabinet.log; : > results/cabinet-vice.log
 ways_check cloud 'Чем войти в аккаунт CloudVPN' 8081
 if [ ! -s results/cabinet-vice.log ]; then ok "cloud sign-in: nothing went to the Vice cabinet"; else bad "cloud sign-in: requests to the Vice cabinet"; fi
+# ---- 1'''. the started sign-in outlives the app (owner 22.12.2026): the person confirms the code in Telegram, Android closes
+# Talk meanwhile; at the next start Talk keeps waiting for the same code and signs in by itself
+adb logcat -c
+tap_text "(always connected|всегда на связи)" 30 >/dev/null; sleep 3; system_windows
+if tap_text "telegram" 25 && wait_log 'sign-in: opens https://t\.me/ci via=' 25 >/dev/null; then
+  sleep 2
+  adb shell am force-stop $PKG
+  # every code not confirmed yet: a code left from the buttons above (no «Отмена» found) is the one Talk keeps
+  codes=$(curl -s http://127.0.0.1:8081/pending | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)))')
+  if [ -n "$codes" ]; then
+    for code in $codes; do
+      curl -s -o /dev/null -X POST -H 'Authorization: Bearer donor' -d "{\"user_code\":\"$code\"}" http://127.0.0.1:8081/api/cabinet/auth/device/approve
+    done
+    adb logcat -c
+    adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    if wait_log "sign-in: waiting for the confirmation of the started one" 40 >/dev/null; then ok "started sign-in: Talk closed while the code was confirmed — it waits again at the next start"
+    else bad "started sign-in: lost when Android closed Talk"; fi
+    if wait_log "sign-in: done" 30 >/dev/null; then ok "started sign-in: signed in without the screen and a new code"; else bad "started sign-in: no sign-in after the restart"; fi
+  else bad "started sign-in: the fake cabinet has no pending code"; fi
+else bad "started sign-in: «telegram» did not start a sign-in"; fi
+shot 06-started-signin
 # a new install of the Vice line: the Vice VPN account by default
 adb uninstall $PKG >/dev/null 2>&1
 if adb install ci/vice.apk >/dev/null 2>&1; then :; else bad "Vice: install"; fi

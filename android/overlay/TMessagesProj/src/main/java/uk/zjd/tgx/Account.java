@@ -93,6 +93,7 @@ public final class Account {
             loginRun = 0;
             gen++;
             prefs(c).edit().clear().putString("account", account).apply();
+            forgetLogin(c);
         }
         Bypass.clearProfiles();
         Bypass.note("account: " + account);
@@ -122,12 +123,56 @@ public final class Account {
             loginRun = 0;
             gen++;
             prefs(c).edit().clear().putString("account", account).apply();
+            forgetLogin(c);
         }
         Bypass.clearProfiles();
     }
 
+    /** Stops waiting here; the started sign-in is kept and carries on later (resumeLogin, the screen opened again). */
     public static void cancelLogin() {
         loginRun = 0;
+    }
+
+    /** The person cancelled the sign-in: the code is forgotten too. */
+    public static void abandonLogin(Context c) {
+        loginRun = 0;
+        forgetLogin(c.getApplicationContext());
+    }
+
+    // A started sign-in outlives the screen and the process: the person goes to the browser or to Telegram to confirm
+    // the code, and Android may close the app meanwhile. Before, the code was lost and the confirmation came to nothing.
+    // The device token is good only until the code expires (10 minutes by default) and only for this one sign-in.
+    private static SharedPreferences pending(Context c) {
+        return c.getSharedPreferences("tgx_login", Context.MODE_PRIVATE);
+    }
+
+    private static void forgetLogin(Context c) {
+        pending(c).edit().clear().apply();
+    }
+
+    /** A sign-in to the chosen account was started earlier and its code is still valid. */
+    public static boolean loginPending(Context c) {
+        final SharedPreferences p = pending(c);
+        return !loggedIn(c) && current(c).equals(p.getString("account", "")) && !p.getString("token", "").isEmpty()
+                && p.getLong("until", 0) > System.currentTimeMillis() + 5000;
+    }
+
+    /** At start and when the screen closes: waits for the confirmation of a started sign-in without the screen. */
+    public static void resumeLogin(Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        if (loginRun != 0 || !loginPending(c)) {
+            return;
+        }
+        Bypass.note("sign-in: waiting for the confirmation of the started one");
+        startLogin(c, new LoginListener() {
+            @Override
+            public void onCode(String userCode, String verificationUrl, String telegramUrl) {
+            }
+
+            @Override
+            public void onDone(boolean ok, String error) {
+            }
+        });
     }
 
     /** Device-code sign-in to the chosen account; listener calls arrive on the UI thread, none of them after cancelLogin(). */
@@ -140,11 +185,33 @@ public final class Account {
             String error;
             boolean ok = false;
             try {
-                final JSONObject d = new JSONObject(call(c, account, "POST", "/cabinet/auth/device/request", "{}", null)[1]);
-                final String token = d.getString("token");
-                report(run, () -> l.onCode(d.optString("user_code"), d.optString("verification_url"), d.isNull("telegram_url") ? "" : d.optString("telegram_url")));
-                final long until = System.currentTimeMillis() + d.optInt("expires_in", 600) * 1000L;
-                final long every = Math.max(2, d.optInt("interval", 2)) * 1000L;
+                final String token, code, vUrl, tgUrl;
+                final long until, every;
+                if (loginPending(c)) {   // the code shown before stays: the person may be confirming it right now
+                    final SharedPreferences p = pending(c);
+                    token = p.getString("token", "");
+                    code = p.getString("code", "");
+                    vUrl = p.getString("url", "");
+                    tgUrl = p.getString("tg", "");
+                    until = p.getLong("until", 0);
+                    every = p.getLong("every", 2000);
+                } else {
+                    final JSONObject d = new JSONObject(call(c, account, "POST", "/cabinet/auth/device/request", "{}", null)[1]);
+                    token = d.getString("token");
+                    code = d.optString("user_code");
+                    vUrl = d.optString("verification_url");
+                    tgUrl = d.isNull("telegram_url") ? "" : d.optString("telegram_url");
+                    until = System.currentTimeMillis() + d.optInt("expires_in", 600) * 1000L;
+                    every = Math.max(2, d.optInt("interval", 2)) * 1000L;
+                    synchronized (LOCK) {
+                        if (loginRun != run) {
+                            return;
+                        }
+                        pending(c).edit().clear().putString("account", account).putString("token", token).putString("code", code)
+                                .putString("url", vUrl).putString("tg", tgUrl).putLong("until", until).putLong("every", every).apply();
+                    }
+                }
+                report(run, () -> l.onCode(code, vUrl, tgUrl));
                 error = Brand.t("Код устарел, попробуйте ещё раз", "The code expired, try again");
                 while (System.currentTimeMillis() < until) {
                     Thread.sleep(every);
@@ -159,6 +226,7 @@ public final class Account {
                                 return;   // cancelled or another account chosen meanwhile: the new session is not kept
                             }
                             gen++;
+                            forgetLogin(c);
                             final JSONObject u = a.optJSONObject("user");
                             prefs(c).edit().clear().putString("account", account)
                                     .putString("name", u == null ? "" : u.optString("first_name", u.optString("username", ""))).apply();
@@ -170,8 +238,12 @@ public final class Account {
                         break;
                     }
                     if ("410".equals(r[0])) {
+                        forgetLogin(c);
                         break;
                     }
+                }
+                if (!ok && System.currentTimeMillis() >= until) {
+                    forgetLogin(c);
                 }
             } catch (Throwable e) {
                 error = Brand.t("Кабинет не отвечает: ", "The cabinet does not answer: ") + e.getClass().getSimpleName();

@@ -29,8 +29,13 @@ signin_check() {
   if wait_ui "Sign-in code: [0-9A-F]{4}-[0-9A-F]{4}" 20; then ok "sign-in, no donors: the device code is shown"; else bad "sign-in: no code on screen"; fi
   shot signin-code
   local code; code=$(ui_dump | grep -oE "Sign-in code: [0-9A-F]{4}-[0-9A-F]{4}" | head -1 | sed 's/.*: //')
+  # the person confirms the code in the browser, and Android closes the app meanwhile: the started sign-in must not be lost
+  adb shell am force-stop $PKG
   curl -s -o /dev/null -X POST -H 'Authorization: Bearer donor' -d "{\"user_code\":\"$code\"}" http://127.0.0.1:8081/api/cabinet/auth/device/approve
+  start_app
+  if wait_log "sign-in: waiting for the confirmation of the started one" 40 >/dev/null; then ok "sign-in: the started one carries on after the app was closed"; else bad "sign-in: the started one was lost with the app"; fi
   if wait_log "sign-in: done" 30 >/dev/null; then ok "sign-in by the code: done"; else bad "sign-in by the code"; fi
+  tap_text "(not now|не сейчас)" 5; open_bypass   # after the restart the app is on its first screen
   if wait_log "profiles: 1 xray" 20 >/dev/null; then ok "sign-in: bypass servers of the account arrived"; else bad "sign-in: no bypass servers"; fi
   if wait_log "telegram state 3 \(bypass\)" 90 >/dev/null; then ok "sign-in: Telegram connected through the account's bypass"; else bad "sign-in: no connection through the account's bypass"; fi
   tap_text "refresh servers" 20; sleep 5

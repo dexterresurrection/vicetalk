@@ -109,6 +109,7 @@ public final class Bypass {
         t.start();
         bg = new Handler(t.getLooper());
         bg.post(Bypass::refreshProfiles);
+        bg.post(() -> Account.resumeLogin(ctx));   // a sign-in started before Android closed the app
         ui.post(() -> {
             try {
                 SharedConfig.loadProxyList();   // currentProxy is empty until then: the person's own proxy or our stale one
