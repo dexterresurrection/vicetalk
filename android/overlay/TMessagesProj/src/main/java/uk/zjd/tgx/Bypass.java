@@ -50,6 +50,8 @@ import java.util.Locale;
  * connection does not work. No system VPN: an embedded xray core (lib/&lt;abi&gt;/libxray.so, started as a child process)
  * opens a local SOCKS5 with a random login, and Telegram's own proxy support is pointed at it. Our MTProto proxies are
  * added to the proxy list as a fallback; Telegram's proxy rotation switches to them if the xray tunnel stops.
+ * A build with the auto-pick helper ({@link AutoPick}) starts it instead of the core: the servers of the subscription
+ * become its fallback.
  *
  * Modes: AUTO (default) — direct first; when the client stays in «Connecting…» for {@link #DIRECT_GRACE_MS}, the
  * bypass turns on and is remembered for this network type for {@link #REMEMBER_MS}; while it is on, the direct path is
@@ -144,13 +146,17 @@ public final class Bypass {
      * возвращается по режиму: «всегда» — сразу, «авто» — как обычно, когда Telegram не дозвонится напрямую.
      */
     private static void onOurVpn(uk.zjd.ourvpn.Policy.Verdict v) {
-        final boolean on = !v.useInternal();
-        ourVpnWhy = v.why;
+        onOurVpn(!v.useInternal(), v.why, v.toString());
+    }
+
+    /** Also from TestHooks: a build of CI has no VPN app of ours to recognise. UI thread. */
+    static void onOurVpn(boolean on, String why, String text) {
+        ourVpnWhy = why;
         if (on == ourVpn) {
             return;
         }
         ourVpn = on;
-        note("our vpn: " + v);
+        note("our vpn: " + text);
         connectingSince = 0;
         if (on) {
             if (active) {
@@ -216,7 +222,8 @@ public final class Bypass {
     public static String statusLine() {
         final int mode = getMode();
         final String m = mode == MODE_ALWAYS ? Brand.t("всегда", "always") : mode == MODE_OFF ? Brand.t("выключен", "off") : Brand.t("авто", "auto");
-        final String s = active ? Brand.t("сейчас через наши серверы", "now via our servers") : Brand.t("сейчас напрямую", "now direct");
+        final String s = active && AutoPick.running() ? AutoPick.line()
+                : active ? Brand.t("сейчас через наши серверы", "now via our servers") : Brand.t("сейчас напрямую", "now direct");
         if (ourVpn) {
             return Brand.t("Режим: ", "Mode: ") + m + " · " + Brand.t("включён наш VPN — Telegram идёт через него",
                     "our VPN is on — Telegram goes through it");
@@ -250,7 +257,7 @@ public final class Bypass {
             VpnWake.tick(ctx, bg, ourVpn, connectingSince);
             if (mode == MODE_AUTO && !ourVpn) {
                 if (!active && connecting && !userProxyInUse() && now - connectingSince >= DIRECT_GRACE_MS
-                        && profileCount() == 0 && mtprotoCount() == 0) {
+                        && nothingToUse()) {
                     offerLogin();   // nothing to bypass with until the sign-in to our account
                 } else if (!active && connecting && !userProxyInUse() && now - connectingSince >= DIRECT_GRACE_MS) {
                     remember(true);
@@ -275,8 +282,15 @@ public final class Bypass {
             if (active && !ourVpn && (xray == null || !alive(xray)) && mode != MODE_OFF) {
                 if (restarts < 20) {
                     restarts++;
-                    bg.post(Bypass::startXraySafe);
+                    bg.post(() -> {
+                        final int was = port;
+                        if (startXraySafe() && port != was) {
+                            onPicked(true);   // the port is another one now: Telegram has to be told
+                        }
+                    });
                 }
+            } else if (active && !ourVpn && AutoPick.running() && !userProxyInUse()) {
+                AutoPick.tick(ctx, now, connectingSince, ourProxyIsCurrent());
             }
         } catch (Throwable e) {
             FileLog.e(e);
@@ -382,7 +396,7 @@ public final class Bypass {
             note("enable skipped (" + why + "): our VPN is on");
             return;
         }
-        if (profileCount() == 0 && mtprotoCount() == 0) {   // nothing to bypass with: tick() offers the sign-in
+        if (nothingToUse()) {   // tick() offers the sign-in
             active = false;
             if (ourProxyIsCurrent()) {
                 disableTelegramProxy();   // saved by an earlier run: it points at a local port nobody listens on
@@ -410,7 +424,57 @@ public final class Bypass {
                     }
                 }
             });
+            catalogLater(false);   // an old catalogue: the helper starts with it and gets the new one when it is here
         });
+    }
+
+    /** Nothing to bypass with until the sign-in to our account (signed in — the helper waits for the catalogue). */
+    private static boolean nothingToUse() {
+        return profileCount() == 0 && mtprotoCount() == 0 && !(AutoPick.available(ctx) && Account.loggedIn(ctx));
+    }
+
+    /** The helper has a working server (Telegram goes to our port, also back from an MTProto proxy) or has none. */
+    static void onPicked(boolean ok) {
+        ui.post(() -> {
+            if (!active || ourVpn || userProxyInUse()) {
+                return;
+            }
+            connectingSince = 0;
+            lastError = "";   // the state line tells the rest
+            if (ok) {
+                if (!ourProxyIsCurrent() || !SharedConfig.isProxyEnabled() || SharedConfig.currentProxy.settings.getPort() != port) {
+                    useTelegramProxy(ProxySettings.builder().setType(ProxySettings.Type.SOCKS5)
+                            .setAddress(LOCAL).setPort(port).setUser(user).setPassword(pass).build());
+                }
+                return;
+            }
+            final SharedConfig.ProxyInfo mt = firstMtproto();
+            if (mt != null && ourProxyIsCurrent()) {
+                useTelegramProxy(mt.settings);
+            }
+        });
+    }
+
+    public static boolean canChangeServer() {
+        return active && !ourVpn && AutoPick.running();
+    }
+
+    public static boolean changingServer() {
+        return AutoPick.picking();
+    }
+
+    public static void changeServer() {
+        note("change the server");
+        AutoPick.change();
+    }
+
+    /** "" — no auto-pick or no server yet. */
+    public static String serverSpeed() {
+        return canChangeServer() ? AutoPick.speed() : "";
+    }
+
+    public static boolean autoPick() {
+        return AutoPick.available(ctx);
     }
 
     public static void disable(String why) {
@@ -523,6 +587,7 @@ public final class Bypass {
                     note("profiles: " + err);
                 }
             }
+            catalogLater(false);
             return;
         }
         final String url = Brand.bypass().optString("profiles_url", "");
@@ -547,6 +612,59 @@ public final class Bypass {
         }
     }
 
+    private static volatile long catalogTried;
+    private static final java.util.concurrent.atomic.AtomicBoolean catalogBusy = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** On its own thread: a cabinet that does not answer must not hold the start and the stop of the bypass. */
+    private static void catalogLater(boolean force) {
+        if (!AutoPick.available(ctx) || !catalogBusy.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                refreshCatalog(force);
+            } finally {
+                catalogBusy.set(false);
+            }
+        }, "tgx-catalogue").start();
+    }
+
+    /**
+     * The sealed catalogue for the auto-pick (about 2 MB): fresh while the bypass is on or was needed in this network,
+     * otherwise once in two days, so that it is there when the direct connection stops. Any thread but UI.
+     */
+    static String refreshCatalog(boolean force) {
+        if (!AutoPick.available(ctx) || !Account.loggedIn(ctx)) {
+            return null;
+        }
+        final boolean needed = active || getMode() == MODE_ALWAYS || rememberedNeed();
+        if (!force && AutoPick.catalogAge(dir()) < (needed ? AutoPick.CATALOG_FRESH_MS : AutoPick.CATALOG_IDLE_MS)) {
+            return null;
+        }
+        catalogTried = SystemClock.elapsedRealtime();
+        final String err = Account.fetchCatalog(ctx);
+        note("catalogue: " + (err == null ? "saved" : err));
+        return err;
+    }
+
+    /** The helper cannot open the catalogue: absent, older than three days or of another account. */
+    static void needCatalog() {
+        if (catalogTried == 0 || SystemClock.elapsedRealtime() - catalogTried > 60_000) {
+            catalogLater(true);
+        }
+    }
+
+    /** A new catalogue (Account.fetchCatalog has checked that the account is still the same). */
+    static void saveCatalog(String answer) throws Exception {
+        AutoPick.saveCatalog(dir(), answer);
+        AutoPick.catalogArrived();
+        ui.post(() -> {
+            if (!active && getMode() == MODE_ALWAYS) {
+                enable("the catalogue arrived");
+            }
+        });
+    }
+
     /** New bypass profiles (account or profiles_url): saved, MTProto fallbacks added, a running core restarted. */
     public static void saveProfiles(String body) throws Exception {
         final JSONObject o = new JSONObject(body);
@@ -564,8 +682,21 @@ public final class Bypass {
             } catch (Throwable e) {
                 FileLog.e(e);
             }
+            catalogLater(false);   // after the sign-in there is none yet
             if (active) {
                 bg.post(() -> {
+                    if (AutoPick.running()) {   // only its fallback changes, the picked server works on
+                        try {
+                            final String was = fallbackText();
+                            final File cfg = writeConfig(outbounds());
+                            if (!fallbackText().equals(was)) {
+                                AutoPick.fallback(cfg);
+                            }
+                        } catch (Throwable e) {
+                            note("fallback: " + e.getClass().getSimpleName());
+                        }
+                        return;
+                    }
                     stopXray();
                     if (startXraySafe()) {
                         ui.post(() -> useTelegramProxy(ProxySettings.builder().setType(ProxySettings.Type.SOCKS5)
@@ -586,6 +717,15 @@ public final class Bypass {
         if (active) {
             ui.post(() -> disable("signed out"));
         }
+        if (AutoPick.available(ctx)) {
+            AutoPick.forget(dir());   // at once: nothing starts from the catalogue of the account that has left
+            bg.post(() -> {
+                stopXray();
+                if (!Account.loggedIn(ctx)) {
+                    AutoPick.forget(dir());   // and what the helper wrote while it was stopping
+                }
+            });
+        }
     }
 
     public static void refreshNow() {
@@ -594,6 +734,7 @@ public final class Bypass {
                 if (Account.loggedIn(ctx)) {
                     final String err = Account.fetchProfile(ctx);
                     lastError = err != null ? err : "";
+                    catalogLater(true);
                 }
             });
         }
@@ -634,6 +775,11 @@ public final class Bypass {
         }
         stopXray();
         final ArrayList<JSONObject> obs = outbounds();
+        if (AutoPick.available(ctx)) {
+            choosePort();
+            xray = AutoPick.start(ctx, dir(), port, user, pass, writeConfig(obs));
+            return waitForPort(xray, "auto-pick", obs.size());
+        }
         if (obs.isEmpty()) {
             lastError = "no xray profiles";
             return false;
@@ -643,17 +789,8 @@ public final class Bypass {
             lastError = "no xray core for this CPU";
             return false;
         }
-        port = prefs.getInt("port", 0);
-        if (port == 0 || portOpen(port)) {
-            port = 20000 + new SecureRandom().nextInt(40000);
-            prefs.edit().putInt("port", port).apply();
-        }
-        final File cfg = new File(dir(), "xray.json");
-        try (FileOutputStream fo = new FileOutputStream(cfg)) {
-            fo.write(config(obs).toString().getBytes(StandardCharsets.UTF_8));
-        }
-        cfg.setReadable(false, false);
-        cfg.setReadable(true, true);
+        choosePort();
+        final File cfg = writeConfig(obs);
         final ProcessBuilder pb = new ProcessBuilder(bin.getAbsolutePath(), "run", "-c", cfg.getAbsolutePath());
         pb.directory(dir());
         pb.redirectErrorStream(true);
@@ -671,10 +808,69 @@ public final class Bypass {
         }, "tgx-xray-log");
         reader.setDaemon(true);
         reader.start();
+        return waitForPort(p, "xray", obs.size());
+    }
+
+    private static void choosePort() {
+        port = prefs.getInt("port", 0);
+        if (port != 0 && portFree(port)) {
+            return;
+        }
+        if (port != 0) {
+            note("the port " + port + " is taken, choosing another one");
+        }
+        for (int i = 0; i < 20; i++) {
+            port = 20000 + new SecureRandom().nextInt(12000);   // below 32768: the system gives those to outgoing connections
+            if (portFree(port)) {
+                break;
+            }
+        }
+        prefs.edit().putInt("port", port).apply();
+    }
+
+    /** Both halves of SOCKS5 can be opened. Asking only whether somebody answers there is not enough: a port may be taken silently. */
+    private static boolean portFree(int p) {
+        if (portOpen(p)) {
+            return false;
+        }
+        try (java.net.ServerSocket tcp = new java.net.ServerSocket(); java.net.DatagramSocket udp = new java.net.DatagramSocket(null)) {
+            tcp.setReuseAddress(true);
+            tcp.bind(new InetSocketAddress(LOCAL, p));
+            udp.bind(new InetSocketAddress(LOCAL, p));
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** xray.json with the servers of the subscription; null — there are none. */
+    private static File writeConfig(ArrayList<JSONObject> obs) throws Exception {
+        final File cfg = new File(dir(), "xray.json");
+        if (obs.isEmpty()) {
+            cfg.delete();
+            return null;
+        }
+        try (FileOutputStream fo = new FileOutputStream(cfg)) {
+            fo.write(config(obs).toString().getBytes(StandardCharsets.UTF_8));
+        }
+        cfg.setReadable(false, false);
+        cfg.setReadable(true, true);
+        return cfg;
+    }
+
+    private static String fallbackText() {
+        try {
+            return Brand.readAll(new java.io.FileInputStream(new File(dir(), "xray.json")));
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    private static boolean waitForPort(Process p, String what, int servers) throws Exception {
         for (int i = 0; i < 40; i++) {
             if (portOpen(port)) {
                 lastError = "";
-                note("xray up on " + port + ", outbounds " + obs.size());
+                note(what + " up on " + port + ", outbounds " + servers);
                 return true;
             }
             if (!alive(p)) {
@@ -682,7 +878,8 @@ public final class Bypass {
             }
             Thread.sleep(100);
         }
-        lastError = "xray did not start";
+        lastError = what + " did not start";
+        prefs.edit().remove("port").apply();   // whatever it was, the next try is with another port
         return false;
     }
 
@@ -693,6 +890,7 @@ public final class Bypass {
             } catch (Throwable ignore) {
             }
             xray = null;
+            AutoPick.stopped();
         }
     }
 

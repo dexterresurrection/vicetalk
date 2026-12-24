@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class Account {
     public static final String CLOUD = "cloud", VICE = "vice";
+    private static final String CATALOG = "/cabinet/app/companion-sub";
     private static final Object LOCK = new Object();      // prefs and gen
     private static final Object REFRESH = new Object();   // one refresh at a time
     private static int gen;                               // grows with every sign-in, sign-out and change of the account
@@ -160,7 +161,16 @@ public final class Account {
     /** At start and when the screen closes: waits for the confirmation of a started sign-in without the screen. */
     public static void resumeLogin(Context ctx) {
         final Context c = ctx.getApplicationContext();
-        if (loginRun != 0 || !loginPending(c)) {
+        if (loginRun != 0) {
+            return;
+        }
+        if (!loginPending(c)) {
+            // the code expired, another account is chosen or the sign-in is already there: the kept code is of no use (as in
+            // Vice VPN, CabinetSession.finishWebAuth — owner 23.12.2026)
+            if (!pending(c).getString("token", "").isEmpty()) {
+                forgetLogin(c);
+                Bypass.note("sign-in: the started code expired or is not needed — forgotten");
+            }
             return;
         }
         Bypass.note("sign-in: waiting for the confirmation of the started one");
@@ -312,6 +322,43 @@ public final class Account {
         }
     }
 
+    /** The sealed catalogue of the auto-pick (docs/HELPER.md): saved as it came. Null on success. Any thread but UI. */
+    static String fetchCatalog(Context c) {
+        try {
+            final String account;
+            final int g;
+            synchronized (LOCK) {
+                account = current(c);
+                g = gen;
+            }
+            final String access = access(c, account, g);
+            if (access == null) {
+                return "no session";
+            }
+            final String[] r = call(c, account, "GET", CATALOG, null, access);
+            synchronized (LOCK) {
+                if (gen != g) {
+                    return "another account";   // signed out meanwhile: this catalogue is not kept
+                }
+                if ("200".equals(r[0])) {
+                    Bypass.saveCatalog(r[1]);
+                    return null;
+                }
+                if ("401".equals(r[0])) {
+                    prefs(c).edit().remove("access").apply();
+                }
+            }
+            String err = "";
+            try {
+                err = new JSONObject(r[1]).optString("error");
+            } catch (Throwable ignore) {
+            }
+            return "HTTP " + r[0] + " " + err;
+        } catch (Throwable e) {
+            return e.getClass().getSimpleName();
+        }
+    }
+
     public static long profileAge(Context c) {
         return System.currentTimeMillis() - prefs(c).getLong("profile_at", 0);
     }
@@ -380,6 +427,10 @@ public final class Account {
                 h.setRequestProperty("x-device-model", Build.MODEL);
                 if (bearer != null) {
                     h.setRequestProperty("Authorization", "Bearer " + bearer);
+                }
+                if (CATALOG.equals(path)) {
+                    h.setRequestProperty("X-Cv-Caps", "cvx1");
+                    h.setRequestProperty("X-Cv-Brand", account);
                 }
                 if (body != null) {
                     h.setDoOutput(true);

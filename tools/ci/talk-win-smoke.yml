@@ -1,0 +1,55 @@
+name: talk-win-smoke
+# The build script of the exe on a tiny project (a few minutes) before the real build (five hours): the page files, the link without
+# a debug database, the second attempt after «out of memory», no second attempt after an ordinary error.
+on:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: talk
+      - name: page file
+        uses: al-cheb/configure-pagefile-action@a3b6ebd6b634da88790d9c58d4b37a7f4a7b8708   # v1.4
+        with:
+          minimum-size: 24GB
+          maximum-size: 32GB
+          disk-root: "C:"
+      - name: second page file
+        uses: al-cheb/configure-pagefile-action@a3b6ebd6b634da88790d9c58d4b37a7f4a7b8708   # v1.4
+        with:
+          minimum-size: 16GB
+          maximum-size: 16GB
+          disk-root: "D:"
+      - name: check
+        shell: pwsh
+        run: |
+          $script:bad = 0
+          function yes($ok, $t) { if ($ok) { Write-Host "OK   $t" } else { Write-Host "FAIL $t"; $script:bad++ } }
+          $o = Get-CimInstance Win32_OperatingSystem; $limit = [math]::Round($o.TotalVirtualMemorySize / 1MB, 1)
+          Get-CimInstance Win32_PageFileUsage | ForEach-Object { Write-Host "page file $($_.Name) $($_.AllocatedBaseSize) MB" }
+          yes ($limit -ge 46) "the limit of memory with both page files: $limit GB"
+          $src = "$PWD\talk\desktop\ci"; $ci = "$src\build_exe.ps1"
+          function tree($n, $more) { cmake -S "$src\smoke" -B "$PWD\$n" -A x64 -T v143 @more | Select-Object -Last 1 | Write-Host }
+          function text-size($exe) { $b = [IO.File]::ReadAllBytes($exe); $pe = [BitConverter]::ToInt32($b, 0x3c); return [BitConverter]::ToInt32($b, $pe + 24 + 4) }
+          # as before: /DEBUG
+          tree 'base' @(); cmake --build base --config Release -- /v:n | Tee-Object -Variable full | Select-String -Pattern '/DEBUG' | ForEach-Object { Write-Host "--   link: $("$_".Trim())" }
+          $r0 = (& .\base\Release\smoke.exe); Write-Host "--   as before (/DEBUG): $r0"; yes (Test-Path base\Release\smoke.pdb) 'as before: a debug database'
+          # the script: the first link «runs out of memory»
+          tree 'new' @('-DFLAKY=ON'); & $ci -Tree "$PWD\new" -Log "$PWD\new.log" -Mem "$PWD\new.csv"; $rc = $LASTEXITCODE
+          Get-Content new.log | Out-Host
+          yes ($rc -eq 0 -and (Test-Path new\Release\smoke.exe)) "the second attempt has built the exe (code $rc)"
+          yes (@(Select-String -Path new.log -Pattern 'LNK1102').Count -ge 1) 'the first attempt: LNK1102 in the log'
+          yes (@(Select-String -Path new.log -Pattern '^\s*main\.cpp').Count -eq 1) 'the source was compiled once'
+          $r2 = (& .\new\Release\smoke.exe); yes ($r0 -and $r2 -eq $r0) "identical functions as before: $r2"
+          yes (-not (Test-Path new\Release\smoke.pdb)) 'no debug database'
+          yes ((text-size new\Release\smoke.exe) -eq (text-size base\Release\smoke.exe)) "the size of the code is the same: $(text-size new\Release\smoke.exe)"
+          yes (@(Get-Content new.csv).Count -ge 2) 'the memory log is written'; Get-Content new.csv -Tail 2 | Out-Host
+          # an ordinary error: one attempt, not a success
+          tree 'broken' @('-DBROKEN=ON'); & $ci -Tree "$PWD\broken" -Log "$PWD\broken.log" -Mem "$PWD\broken.csv"; $rc = $LASTEXITCODE
+          yes ($rc -ne 0 -and @(Select-String -Path broken.log -Pattern '^== build, attempt').Count -eq 1) "an ordinary error: one attempt, code $rc"
+          Write-Host "FAILS=$script:bad"; exit $script:bad

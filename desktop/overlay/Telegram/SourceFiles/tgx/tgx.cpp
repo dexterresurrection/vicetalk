@@ -37,6 +37,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include <QtCore/QProcess>
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSaveFile>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
 #include <QtCore/QUrlQuery>
@@ -50,7 +51,9 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
+#include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
+#include <QtNetwork/QUdpSocket>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -59,6 +62,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 
 #include <rpl/variable.h>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <thread>
@@ -136,7 +140,60 @@ bool PortOpen(int port) {
 	return socket.waitForConnected(300);
 }
 
+// Both halves of SOCKS5 can be opened. Asking only whether somebody answers there is not enough: a port may be taken
+// silently (on Windows also by a reserved range).
+bool PortFree(int port) {
+	if (port <= 0 || PortOpen(port)) {
+		return false;
+	}
+	auto tcp = QTcpServer();
+	auto udp = QUdpSocket();
+	return tcp.listen(QHostAddress(kLocal), quint16(port))
+		&& udp.bind(QHostAddress(kLocal), quint16(port), QAbstractSocket::DontShareAddress);
+}
+
 void OfferSignIn();
+bool SignedIn(); // to our account
+void RefreshCatalog(bool force);
+
+// ---------------------------------------------------------------- the auto-pick helper: a separate program next to ours that
+// opens the local SOCKS5 instead of the xray core, picks a working server from the catalogue of the account (as Vice VPN does)
+// and changes it without closing the port. Lines of JSON over its stdin and stdout: docs/HELPER.md. It is not a part of these
+// sources: a build without the file works as before, with the xray core and the servers of the subscription.
+constexpr auto kStuck = crl::time(10 * 1000);
+constexpr auto kStuckPause = crl::time(20 * 1000);
+constexpr auto kCatalogFresh = 6 * 3600; // seconds
+constexpr auto kCatalogIdle = 48 * 3600;
+constexpr auto kCatalogNone = qint64(1) << 40;
+
+QString HelperPath() {
+#ifdef Q_OS_WIN
+	return ExeDir() + u"talknet.exe"_q;
+#else // Q_OS_WIN
+	return ExeDir() + u"talknet"_q;
+#endif // Q_OS_WIN
+}
+
+bool HelperExists() {
+	static const auto result = QFile::exists(HelperPath());
+	return result;
+}
+
+QString CatalogPath() {
+	return StateDir() + u"catalog.json"_q;
+}
+
+qint64 CatalogAge() { // seconds
+	const auto info = QFileInfo(CatalogPath());
+	return info.exists()
+		? std::clamp(info.lastModified().secsTo(QDateTime::currentDateTime()), qint64(0), kCatalogNone)
+		: kCatalogNone;
+}
+
+void ForgetCatalog() {
+	QFile::remove(CatalogPath());
+	QFile::remove(StateDir() + u"pick.json"_q);
+}
 
 class Bypass final : public QObject {
 public:
@@ -158,7 +215,13 @@ public:
 		return _status.value();
 	}
 	void stopXray();
-	void profilesUpdated();
+	void profilesUpdated(bool signedOut = false);
+	void catalogUpdated();
+	bool catalogNeeded() const; // now or in this network lately
+	rpl::producer<QString> serverValue() const {
+		return _server.value();
+	}
+	bool changeServer(); // false — there is nothing to change
 	void notifyStatus() {
 		updateStatus();
 	}
@@ -184,6 +247,27 @@ private:
 	void updateStatus();
 	void note(const QString &text);
 
+	struct Pick { // what the helper has said
+		bool ready = false;
+		bool picking = false;
+		bool kept = false;
+		QString via, name, stage, why;
+		qint64 ms = 0;
+		qint64 kbps = 0;
+		crl::time readyAt = 0;
+		crl::time stuckAt = 0;
+		crl::time strayedSince = 0;
+	};
+	bool startHelper();
+	bool waitForPort(const QString &what);
+	void attachToJob();
+	void choosePort();
+	QString writeConfig();
+	void tell(const QJsonObject &command);
+	void helperSaid(const QJsonObject &event);
+	void watchStuck();
+	QString pickLine() const;
+
 	BypassMode _mode = BypassMode::Auto;
 	QJsonObject _state;
 	QString _user, _pass;
@@ -198,9 +282,13 @@ private:
 	crl::time _connectingSince = 0;
 	crl::time _lastProbe = 0;
 	int _restarts = 0;
-	QProcess *_xray = nullptr;
+	QProcess *_xray = nullptr; // the xray core or the helper
+	bool _helper = false; // _xray is the helper
+	QString _fallbackSent;
+	Pick _pick;
 	base::Timer _timer;
 	rpl::variable<QString> _status;
+	rpl::variable<QString> _server;
 #ifdef Q_OS_WIN
 	HANDLE _job = nullptr;
 #endif // Q_OS_WIN
@@ -359,6 +447,8 @@ void Bypass::tick() {
 		if (startXray()) {
 			useTelegramProxy(localProxy());
 		}
+	} else if (_active && !_ourVpn && _helper && !userProxyInUse()) {
+		watchStuck();
 	}
 }
 
@@ -398,11 +488,21 @@ bool Bypass::userProxyInUse() const {
 	return proxy.isEnabled() && !ourProxyCurrent() && !ourMtproto(proxy.selected());
 }
 
-void Bypass::profilesUpdated() {
+void Bypass::profilesUpdated(bool signedOut) {
 	_state.remove(u"mtproto_added"_q);
 	addMtprotoFallbacks();
+	if (signedOut) { // nothing goes on through the servers of the account that has left
+		stopXray();
+		ForgetCatalog();
+	}
 	if (_active && !hasServers()) {
 		disable(u"no bypass servers any more"_q);
+	} else if (_active && _helper && _xray) { // only its fallback changes, the picked server works on
+		const auto was = _fallbackSent;
+		const auto cfg = writeConfig();
+		if (_fallbackSent != was) {
+			tell({ { u"cmd"_q, u"fallback"_q }, { u"fallback"_q, cfg } });
+		}
 	} else if (_active) {
 		stopXray();
 		if (startXray()) {
@@ -453,6 +553,7 @@ void Bypass::enable(const QString &why) {
 	note(u"enable: "_q + why);
 	_active = true;
 	_restarts = 0;
+	RefreshCatalog(false); // an old one: the helper starts with it and gets the new one when it is here
 	_lastProbe = crl::now();
 	if (startXray()) {
 		useTelegramProxy(localProxy());
@@ -498,7 +599,8 @@ void Bypass::useTelegramProxy(const MTP::ProxyData &value) {
 bool Bypass::hasServers() const {
 	const auto list = profiles();
 	return !list.value(u"xray"_q).toArray().isEmpty()
-		|| !list.value(u"mtproto"_q).toArray().isEmpty();
+		|| !list.value(u"mtproto"_q).toArray().isEmpty()
+		|| (HelperExists() && SignedIn()); // the helper waits for the catalogue
 }
 
 QJsonObject Bypass::profiles() const {
@@ -592,6 +694,9 @@ bool Bypass::startXray() {
 		return true;
 	}
 	stopXray();
+	if (HelperExists()) {
+		return startHelper();
+	}
 	const auto outbounds = profiles().value(u"xray"_q).toArray();
 	if (outbounds.isEmpty()) {
 		note(u"no xray profiles"_q);
@@ -606,15 +711,8 @@ bool Bypass::startXray() {
 		note(u"no xray core next to the executable: "_q + bin);
 		return false;
 	}
-	_port = _state.value(u"port"_q).toInt();
-	if (!_port || PortOpen(_port)) {
-		_port = 20000 + int(QRandomGenerator::system()->bounded(40000));
-		_state.insert(u"port"_q, _port);
-		save();
-	}
-	const auto cfg = StateDir() + u"xray.json"_q;
-	WriteJson(cfg, config(outbounds));
-	QFile::setPermissions(cfg, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+	choosePort();
+	const auto cfg = writeConfig();
 	_xray = new QProcess(this);
 	_xray->setProgram(bin);
 	_xray->setArguments({ u"run"_q, u"-c"_q, cfg });
@@ -630,6 +728,45 @@ bool Bypass::startXray() {
 		note(u"xray did not start: "_q + _xray->errorString());
 		return false;
 	}
+	attachToJob();
+	return waitForPort(u"xray"_q);
+}
+
+void Bypass::choosePort() {
+	_port = _state.value(u"port"_q).toInt();
+	if (_port && PortFree(_port)) {
+		return;
+	} else if (_port) {
+		note(u"the port %1 is taken, choosing another one"_q.arg(_port));
+	}
+	for (auto i = 0; i != 20; ++i) {
+		// below the ranges the systems give to outgoing connections
+		_port = 20000 + int(QRandomGenerator::system()->bounded(12000));
+		if (PortFree(_port)) {
+			break;
+		}
+	}
+	_state.insert(u"port"_q, _port);
+	save();
+}
+
+// xray.json with the servers of the subscription; empty — there are none
+QString Bypass::writeConfig() {
+	const auto cfg = StateDir() + u"xray.json"_q;
+	const auto outbounds = profiles().value(u"xray"_q).toArray();
+	if (outbounds.isEmpty()) {
+		QFile::remove(cfg);
+		_fallbackSent = QString();
+		return QString();
+	}
+	const auto json = config(outbounds);
+	WriteJson(cfg, json);
+	QFile::setPermissions(cfg, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+	_fallbackSent = QString::fromUtf8(QJsonDocument(json).toJson(QJsonDocument::Compact));
+	return cfg;
+}
+
+void Bypass::attachToJob() {
 #ifdef Q_OS_WIN
 	// the core dies with us even after a crash: a job object closed with the last handle
 	if (!_job) {
@@ -643,9 +780,12 @@ bool Bypass::startXray() {
 		CloseHandle(process);
 	}
 #endif // Q_OS_WIN
+}
+
+bool Bypass::waitForPort(const QString &what) {
 	for (auto i = 0; i != 40; ++i) {
 		if (PortOpen(_port)) {
-			note(u"xray up on %1, outbounds %2"_q.arg(_port).arg(outbounds.size()));
+			note(u"%1 up on %2, outbounds %3"_q.arg(what).arg(_port).arg(profiles().value(u"xray"_q).toArray().size()));
 			return true;
 		}
 		if (_xray->state() == QProcess::NotRunning) {
@@ -653,8 +793,190 @@ bool Bypass::startXray() {
 		}
 		_xray->waitForFinished(100);
 	}
-	note(u"xray did not open its port"_q);
+	note(what + u" did not open its port"_q);
+	_state.remove(u"port"_q); // whatever it was, the next try is with another port
+	save();
 	return false;
+}
+
+bool Bypass::startHelper() {
+	choosePort();
+	const auto fallback = writeConfig();
+	_xray = new QProcess(this);
+	_helper = true;
+	_pick = Pick();
+	_pick.picking = true;
+	_xray->setProgram(HelperPath());
+	_xray->setArguments({ u"auto"_q });
+	_xray->setWorkingDirectory(StateDir());
+	QObject::connect(_xray, &QProcess::readyReadStandardOutput, [=] {
+		// a line may stop the process (a sign-out in the cabinet): _xray is looked at every time
+		while (_xray && _helper && _xray->canReadLine()) {
+			helperSaid(QJsonDocument::fromJson(_xray->readLine()).object());
+		}
+	});
+	QObject::connect(_xray, &QProcess::readyReadStandardError, [=] {
+		if (_xray) {
+			const auto text = QString::fromUtf8(_xray->readAllStandardError()).trimmed();
+			if (!text.isEmpty()) {
+				note(u"auto-pick: "_q + text);
+			}
+		}
+	});
+	_xray->start();
+	if (!_xray->waitForStarted(5000)) {
+		note(u"auto-pick did not start: "_q + _xray->errorString());
+		return false;
+	}
+	attachToJob();
+	tell({
+		{ u"cmd"_q, u"start"_q },
+		{ u"port"_q, _port },
+		{ u"user"_q, _user },
+		{ u"pass"_q, _pass },
+		{ u"dir"_q, QDir::toNativeSeparators(QDir(StateDir()).absolutePath()) },
+		{ u"catalog"_q, QDir::toNativeSeparators(QFileInfo(CatalogPath()).absoluteFilePath()) },
+		{ u"fallback"_q, fallback.isEmpty() ? QString() : QDir::toNativeSeparators(QFileInfo(fallback).absoluteFilePath()) },
+		{ u"net"_q, u"ethernet"_q }, // a computer: the servers for mobile networks are not needed
+		{ u"watch"_q, true }, // the helper notices a change of the network itself
+	});
+	return waitForPort(u"auto-pick"_q);
+}
+
+void Bypass::tell(const QJsonObject &command) {
+	if (_xray && _helper && _xray->state() == QProcess::Running) {
+		_xray->write(QJsonDocument(command).toJson(QJsonDocument::Compact) + '\n');
+	}
+}
+
+void Bypass::helperSaid(const QJsonObject &e) {
+	const auto ev = e.value(u"ev"_q).toString();
+	const auto name = e.value(u"name"_q).toString();
+	const auto why = e.value(u"why"_q).toString();
+	if (ev == u"hello"_q) {
+		note(u"auto-pick: helper %1, catalogue keys %2"_q.arg(e.value(u"ver"_q).toString(), e.value(u"keys"_q).toString()));
+	} else if (ev == u"stage"_q) {
+		_pick.stage = e.value(u"stage"_q).toString();
+		_pick.picking = true;
+		if (_pick.stage != u"ping"_q) {
+			note(u"auto-pick: %1 %2 %3"_q.arg(_pick.stage).arg(e.value(u"total"_q).toInt()).arg(name));
+		}
+	} else if (ev == u"ready"_q) {
+		const auto kept = e.value(u"kept"_q).toBool();
+		_pick.ready = true;
+		_pick.picking = _pick.kept = false;
+		_pick.stage = _pick.why = QString();
+		_pick.via = e.value(u"via"_q).toString();
+		_pick.name = name;
+		_pick.ms = qint64(e.value(u"ms"_q).toDouble());
+		_pick.kbps = qint64(e.value(u"kbps"_q).toDouble(kept ? double(_pick.kbps) : 0.));
+		_pick.readyAt = crl::now();
+		_pick.strayedSince = 0;
+		note(u"auto-pick: ready, %1 %2, %3 ms, %4 kbit/s%5"_q.arg(_pick.via, name).arg(_pick.ms).arg(_pick.kbps).arg(kept ? u", kept"_q : QString()));
+		if (_active && !_ourVpn && !userProxyInUse()) {
+			_connectingSince = (_lastState == MTP::ConnectedState) ? 0 : crl::now();
+			// also back from an MTProto proxy, where the rotation of Telegram went while there was no server
+			if (!ourProxyCurrent() || Core::App().settings().proxy().selected() != localProxy()) {
+				useTelegramProxy(localProxy());
+			}
+		}
+	} else if (ev == u"keep"_q) {
+		_pick.picking = false;
+		_pick.kept = true;
+		_pick.stage = QString();
+		note(u"auto-pick: no other server (%1)"_q.arg(why));
+	} else if (ev == u"fail"_q) {
+		_pick.ready = _pick.picking = false;
+		_pick.stage = QString();
+		_pick.why = why;
+		note(u"auto-pick: failed, "_q + why);
+		if (_active && !_ourVpn && ourProxyCurrent()) {
+			for (const auto &proxy : Core::App().settings().proxy().list()) {
+				if (ourMtproto(proxy)) {
+					useTelegramProxy(MTP::ProxyData(proxy));
+					break;
+				}
+			}
+		}
+	} else if (ev == u"catalog"_q) {
+		note(u"auto-pick: catalogue needed (%1)"_q.arg(why));
+		RefreshCatalog(true);
+	} else if (ev == u"log"_q) {
+		note(u"auto-pick: "_q + e.value(u"text"_q).toString());
+	}
+	updateStatus();
+}
+
+// Telegram cannot connect through a server that was ready, or its rotation has left our port: ask the helper to look.
+void Bypass::watchStuck() {
+	const auto now = crl::now();
+	if (ourProxyCurrent()) {
+		_pick.strayedSince = 0;
+	} else if (!_pick.strayedSince) {
+		_pick.strayedSince = now;
+	}
+	if (!_pick.ready
+		|| _pick.picking
+		|| now - _pick.readyAt < kStuck
+		|| (_pick.stuckAt && now - _pick.stuckAt < kStuckPause)) {
+		return;
+	}
+	if ((_connectingSince && now - _connectingSince >= kStuck)
+		|| (_pick.strayedSince && now - _pick.strayedSince >= kStuck)) {
+		_pick.stuckAt = now;
+		note(u"auto-pick: Telegram is stuck, asking about the server"_q);
+		tell({ { u"cmd"_q, u"stuck"_q } });
+	}
+}
+
+bool Bypass::changeServer() {
+	if (!_active || !_helper || !_xray) {
+		return false;
+	} else if (!_pick.picking) {
+		note(u"change the server"_q);
+		_pick.picking = true;
+		_pick.kept = false;
+		tell({ { u"cmd"_q, u"change"_q } });
+		updateStatus();
+	}
+	return true;
+}
+
+void Bypass::catalogUpdated() {
+	tell({ { u"cmd"_q, u"catalog"_q } });
+	if (!_active && _mode == BypassMode::Always) {
+		enable(u"the catalogue arrived"_q);
+	}
+}
+
+bool Bypass::catalogNeeded() const {
+	return _active
+		|| _mode == BypassMode::Always
+		|| qint64(_state.value(u"need_until"_q).toDouble()) > QDateTime::currentMSecsSinceEpoch();
+}
+
+QString Bypass::pickLine() const {
+	if (_pick.ready) {
+		const auto line = (_pick.via == u"fallback"_q)
+			? T("серверы подписки", "servers of the subscription")
+			: (_pick.name + (_pick.ms > 0 ? u" · %1 "_q.arg(_pick.ms) + T("мс", "ms") : QString()));
+		return line + (_pick.picking
+			? T(" · подбираем другой…", " · picking another…")
+			: _pick.kept
+			? T(" · другого рабочего нет", " · no other working one")
+			: QString());
+	} else if (_pick.picking || _pick.why.isEmpty()) {
+		return (_pick.stage == u"offline"_q)
+			? T("ждём интернет", "waiting for the internet")
+			: T("подбираем…", "picking…");
+	}
+	return (_pick.why == u"no_catalog"_q)
+		? T("список серверов ещё не загружен", "the list of servers is not downloaded yet")
+		: (_pick.why == u"old_app"_q)
+		? T("обновите программу", "update the program")
+		: (_pick.why == u"network"_q)
+		? T("ни один не отвечает — проверьте интернет", "none answers — check the internet")
+		: T("рабочий не нашёлся, скоро попробуем снова", "none works, trying again soon");
 }
 
 void Bypass::stopXray() {
@@ -664,6 +986,8 @@ void Bypass::stopXray() {
 		xray->waitForFinished(2000);
 		xray->deleteLater();
 	}
+	_helper = false;
+	_pick = Pick();
 }
 
 void Bypass::updateStatus() {
@@ -677,6 +1001,17 @@ void Bypass::updateStatus() {
 		: _active
 		? T("сейчас через наши серверы", "now via our servers")
 		: T("сейчас напрямую", "now direct"));
+	_server = _ourVpn
+		? T("включён наш VPN", "our VPN is on")
+		: (_active && _helper)
+		? pickLine()
+		: _active
+		? T("подбираем…", "picking…")
+		: !SignedIn()
+		? T("нужен вход в аккаунт", "sign in to the account first")
+		: (_mode == BypassMode::Off)
+		? T("обход выключен", "the bypass is off")
+		: T("не нужен — Telegram идёт напрямую", "not needed — Telegram goes directly");
 }
 
 
@@ -721,6 +1056,8 @@ QStringList Origins(Service service) {
 		: QStringList{ QString::fromLatin1(kAccountCloud), QString::fromLatin1(kAccountCloudMirror) };
 }
 
+const auto kCatalog = QString::fromLatin1("/cabinet/app/companion-sub");
+
 // One session at a time, its account is written next to it. The account changes only through a sign-out, which leaves
 // nothing of the former one: no token, no servers.
 class Account final : public QObject {
@@ -754,11 +1091,49 @@ public:
 		}
 #endif // Q_OS_WIN
 		updateStatus();
-		_timer.setCallback([=] { fetchProfile(nullptr); });
+		Bypass::Instance().notifyStatus();
+		_timer.setCallback([=] { fetchProfile(nullptr); fetchCatalog(false); });
 		_timer.callEach(6 * 3600 * 1000);
 		if (loggedIn()) {
 			fetchProfile(nullptr);
+			fetchCatalog(false);
 		}
+	}
+	// The sealed catalogue of the auto-pick (about 2 MB), saved as it came — only the helper opens it. Fresh while the bypass
+	// is on or was needed lately, otherwise once in two days: it has to be there when the direct connection stops.
+	void fetchCatalog(bool force) {
+		const auto limit = Bypass::Instance().catalogNeeded() ? kCatalogFresh : kCatalogIdle;
+		const auto now = crl::now();
+		if (!HelperExists()
+			|| !loggedIn()
+			|| (!force && CatalogAge() < limit)
+			|| (_catalogAsked && now - _catalogAsked < 60 * 1000)) {
+			return;
+		}
+		_catalogAsked = now;
+		const auto gen = _gen;
+		withAccess([=](QString access) {
+			if (gen != _gen || access.isEmpty()) {
+				return;
+			}
+			request(_service, u"GET"_q, kCatalog, QByteArray(), access, [=](int code, QByteArray body) {
+				if (gen != _gen) {
+					return; // signed out or another account meanwhile: this catalogue is not kept
+				}
+				const auto o = QJsonDocument::fromJson(body).object();
+				if (code != 200 || !o.value(u"body"_q).toString().startsWith(u"cvx1:"_q)) {
+					LOG(("Tgx: catalogue: %1 %2").arg(code).arg(o.value(u"error"_q).toString()));
+					return;
+				}
+				auto f = QSaveFile(CatalogPath());
+				if (!f.open(QIODevice::WriteOnly) || f.write(body) != body.size() || !f.commit()) {
+					LOG(("Tgx: catalogue: not saved"));
+					return;
+				}
+				LOG(("Tgx: catalogue: saved"));
+				Bypass::Instance().catalogUpdated();
+			});
+		});
 	}
 	void logout() {
 		++_run;
@@ -832,7 +1207,8 @@ private:
 		_refresh = _access = _name = QString();
 		QFile::remove(path());
 		QFile::remove(StateDir() + u"profiles.json"_q);
-		Bypass::Instance().profilesUpdated();
+		_catalogAsked = 0;
+		Bypass::Instance().profilesUpdated(true);
 		updateStatus();
 	}
 	void save() {
@@ -871,19 +1247,30 @@ private:
 			then(QString());
 			return;
 		}
+		// the refresh token changes with every use: a second request with the same one would be a sign-out
+		if (_refreshing == _gen + 1) {
+			_waiting.push_back(std::move(then));
+			return;
+		}
+		_refreshing = _gen + 1;
+		_waiting.clear(); // these were waiting for a session that is gone
+		_waiting.push_back(std::move(then));
 		const auto gen = _gen;
 		const auto body = QJsonDocument(QJsonObject{ { u"refresh_token"_q, _refresh }, { u"rotate"_q, true } }).toJson(QJsonDocument::Compact);
 		request(_service, u"POST"_q, u"/cabinet/auth/refresh"_q, body, QString(), [=](int code, QByteArray answer) {
 			if (gen != _gen) {
 				return; // signed out or another account meanwhile: nothing of it is kept
-			} else if (code == 200) {
+			}
+			_refreshing = 0;
+			const auto waiting = base::take(_waiting);
+			if (code == 200) {
 				apply(QJsonDocument::fromJson(answer).object());
-				then(_access);
-			} else {
-				if (code == 401) { // signed out in the cabinet; no connection or its fault is not a sign-out
-					forget();
-				}
-				then(QString());
+			} else if (code == 401) { // signed out in the cabinet; no connection or its fault is not a sign-out
+				forget();
+			}
+			const auto access = (code == 200) ? _access : QString();
+			for (const auto &one : waiting) {
+				one(access);
 			}
 		});
 	}
@@ -909,7 +1296,8 @@ private:
 					apply(QJsonDocument::fromJson(answer).object());
 					LOG(("Tgx: sign-in: done (%1)").arg(ServiceId(service)));
 					updateStatus();
-					fetchProfile([=](QString error) { onDone(true, error); });
+					_catalogAsked = 0;
+					fetchProfile([=](QString error) { onDone(true, error); fetchCatalog(true); });
 				} else if (code == 410) {
 					onDone(false, T("Код устарел, попробуйте ещё раз", "The code expired, try again"));
 				} else {
@@ -928,6 +1316,10 @@ private:
 		req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 		if (!bearer.isEmpty()) {
 			req.setRawHeader("Authorization", "Bearer " + bearer.toUtf8());
+		}
+		if (path == kCatalog) {
+			req.setRawHeader("X-Cv-Caps", "cvx1");
+			req.setRawHeader("X-Cv-Brand", ServiceId(service).toUtf8());
 		}
 		req.setTransferTimeout(20000);
 		const auto reply = (method == u"GET"_q) ? _net.get(req) : _net.post(req, body);
@@ -953,10 +1345,21 @@ private:
 	crl::time _accessUntil = 0;
 	int _run = 0;
 	int _gen = 0; // grows with every sign-in and sign-out
+	crl::time _catalogAsked = 0;
+	int _refreshing = 0; // _gen + 1 while the session is being refreshed
+	std::vector<Fn<void(QString)>> _waiting; // for that refresh
 	base::Timer _timer;
 	rpl::variable<QString> _status;
 
 };
+
+bool SignedIn() {
+	return Account::Instance().loggedIn();
+}
+
+void RefreshCatalog(bool force) {
+	Account::Instance().fetchCatalog(force);
+}
 
 // ---------------------------------------------------------------- in-app update: the installer is downloaded here (resume,
 // three mirrors), its sha256 is checked against downloads.json, then it runs silently and opens the program again
@@ -1340,6 +1743,19 @@ bool BypassActive() {
 	return Bypass::Instance().active();
 }
 
+bool AutoPickAvailable() {
+	return HelperExists();
+}
+
+QString ChangeServerTitle() {
+	return T("Сменить сервер", "Change the server");
+}
+
+rpl::producer<QString> ServerStatusValue() {
+	return Bypass::Instance().serverValue();
+}
+
+
 QString AccountTitle() {
 	const auto &account = Account::Instance();
 	return account.loggedIn()
@@ -1628,6 +2044,17 @@ void SignInForChecks() {
 }
 
 } // namespace
+
+void ChangeServer() {
+	if (Bypass::Instance().changeServer()) {
+		return;
+	} else if (!Account::Instance().loggedIn()) {
+		AccountClicked();
+	} else if (!Bypass::Instance().active()) {
+		Inform(T("Сервер подбирается, когда Telegram идёт через наш обход. Сейчас обход не включён.",
+			"A server is picked while Telegram goes through our bypass. It is not on now."));
+	}
+}
 
 void AccountClicked() {
 	auto &account = Account::Instance();

@@ -62,6 +62,11 @@ void SetBypassMode(BypassMode mode);
 [[nodiscard]] QString BypassTitle();
 [[nodiscard]] rpl::producer<QString> BypassStatusValue();
 [[nodiscard]] bool BypassActive();
+// the auto-pick helper (talknet, docs/HELPER.md) is next to the executable: the server is picked and can be changed
+[[nodiscard]] bool AutoPickAvailable();
+[[nodiscard]] QString ChangeServerTitle();
+[[nodiscard]] rpl::producer<QString> ServerStatusValue();
+void ChangeServer();
 [[nodiscard]] QString AccountTitle();
 [[nodiscard]] rpl::producer<QString> AccountStatusValue();
 // sign in (device code confirmed in the cabinet) or out, boxes on the active window

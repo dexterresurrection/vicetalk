@@ -13,14 +13,19 @@ upstream sources this is the complete corresponding source of the published buil
 ## What is different from the upstream apps
 
 - **Always connected.** When Telegram does not connect directly (8 s in «Connecting…»), the app starts an embedded
-  [Xray](https://github.com/XTLS/Xray-core) core (MPL-2.0, unmodified release binary, separate process) with a
-  local SOCKS5 proxy protected by a random login, and points Telegram's own proxy support at it — messages, files
+  [Xray](https://github.com/XTLS/Xray-core) core (MPL-2.0, unmodified release binary, separate process) — or, in a
+  build that has it, the separate auto-pick program described below — with a local SOCKS5 proxy protected by a random login, and points Telegram's own proxy support at it — messages, files
   and calls of this app only, no system VPN. The choice is remembered per network type for 6 hours; the direct path
   is re-checked every 30 minutes. Our MTProto proxies are added to the proxy list as a fallback. Modes: automatic,
   always, off (Settings → «Всегда на связи» / «Always connected»; on Windows: Settings → Advanced → Connection).
   A proxy the user set up himself is never touched. When our VPN app (Cloud VPN / Vice VPN) already carries
   Telegram, this stays off; if Telegram then stays in «Connecting…», Android asks the VPN app to check its link
   (its content provider, call «wake», at most once per 30 s).
+- **Server auto-pick (optional).** The app can start a separate program, `libtalknet.so` / `talknet.exe`, instead of
+  the Xray core. It picks a working server from the account's list, changes it when Telegram gets stuck and keeps the
+  local port open. That program is not derived from Telegram's sources and is not part of this repository; the app runs
+  it as a child process and talks to it in lines of JSON over stdin/stdout. The protocol is open: [docs/HELPER.md](docs/HELPER.md),
+  any program that speaks it can take its place. Without the file the app works with the Xray core as before.
 - **Names and logos.** «Cloud Talk» / «Vice Talk», own icons; Telegram's logo and the word «Telegram» as the app name
   are removed (Telegram API terms 2.3–2.4). The intro says that this is an unofficial client on the Telegram API.
 - **Keys.** Our own `api_id`; it is not in this repository — release builds get it from `brand.json` / `talk.json`
@@ -55,4 +60,4 @@ upstream sources this is the complete corresponding source of the published buil
 ## Licences
 
 Our changes are under the licence of the code they change: GPL-2.0-or-later for `android/`, GPL-3.0 with the
-OpenSSL exception for `desktop/`. Xray-core is MPL-2.0. «Telegram» is a trademark of Telegram FZ-LLC.
+OpenSSL exception for `desktop/`. Xray-core is MPL-2.0. The auto-pick program is a separate work with its own licence. «Telegram» is a trademark of Telegram FZ-LLC.

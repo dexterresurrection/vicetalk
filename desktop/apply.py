@@ -334,6 +334,15 @@ def main():
 			});
 		}));
 	});
+	if (Tgx::AutoPickAvailable()) {
+		const auto server = AddButtonWithLabel(
+			container,
+			rpl::single(Tgx::ChangeServerTitle()),
+			Tgx::ServerStatusValue(),
+			st::settingsButton,
+			{ &st::menuIconNetwork });
+		server->addClickHandler([] { Tgx::ChangeServer(); });
+	}
 	const auto acct = AddButtonWithLabel(
 		container,
 		rpl::single(Tgx::AccountTitle()),

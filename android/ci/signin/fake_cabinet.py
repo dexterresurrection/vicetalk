@@ -47,6 +47,17 @@ class H(BaseHTTPRequestHandler):
             ok = bearer in access
             note(f'talk-profile {"ok" if ok else "401"}')
             return self.out(200, json.load(open(PROFILE))) if ok else self.out(401, {'detail': 'x'})
+        if self.path == '/api/cabinet/app/companion-sub':   # the auto-pick's catalogue: FAKE_CATALOG, read at every request
+            brand, caps = self.headers.get('X-Cv-Brand'), self.headers.get('X-Cv-Caps')
+            path = os.environ.get('FAKE_CATALOG', '')
+            if bearer not in access:
+                note('companion-sub 401')
+                return self.out(401, {'detail': 'x'})
+            if caps != 'cvx1' or not os.path.isfile(path):
+                note(f'companion-sub 503 brand={brand} caps={caps}')
+                return self.out(503, {'error': 'auto_unavailable'})
+            note(f'companion-sub ok brand={brand}')
+            return self.out(200, json.load(open(path)))
         if self.path == '/pending':   # for the check: codes not confirmed yet
             return self.out(200, [c for c, v in codes.items() if not v['ok']])
         self.out(404, {})

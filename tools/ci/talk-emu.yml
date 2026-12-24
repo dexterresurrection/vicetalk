@@ -11,6 +11,9 @@ on:
       build_run:
         description: run id of build.yml whose «apk» artifact is checked
         required: true
+      apis:
+        description: JSON list of Android API levels (34 — the short check)
+        default: '[28,34]'
 permissions:
   actions: read
   contents: read
@@ -21,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 34]
+        api: ${{ fromJSON(inputs.apis) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -2,12 +2,15 @@
 #  1. Cloud installer /S: files, brand.json (cloud), Start menu shortcut;
 #  2. Telegram blocked for CloudTalk.exe by Windows Firewall (as from Russia), our test bypass server (VLESS + Reality)
 #     on the runner, talk.json with Telegram Desktop's public development keys and that server;
-#  3. CloudTalk.exe: direct attempt fails → bypass turns on by itself → connected through xray; screenshot;
+#  3. CloudTalk.exe: direct attempt fails → bypass turns on by itself → connected through the xray core or, in an
+#     installer that has it, the auto-pick helper talknet.exe (docs/HELPER.md); screenshot;
 #  4. Vice installer over it: own folder, brand vice, Cloud removed, window title «Vice Talk», connects too;
 #  5. the 12 skins (0.1.6): the New Year theme of the published 0.1.3 becomes a skin after the update, every skin on the
 #     first screen, in Telegram's own preview of a theme (chat list, messages, wallpaper) and in the list «Оформление»,
 #     the choice after a restart (a dark and a light one), the messenger's skin (me-open.json), the icon set, a new Vice
 #     install. Screens behind the sign-in to Telegram need a real account: not checked here.
+#  6. the in-app update (0.1.8): an entry of the download list without our signature, with a wrong or somebody else's one is not
+#     offered; with a valid one it is; the published previous version updates itself, the skin and the account stay.
 $ErrorActionPreference = 'Continue'
 $R = "$PWD\results"; New-Item -ItemType Directory -Force $R | Out-Null
 $SUM = "$R\summary.txt"; '' | Out-File $SUM -Encoding utf8
@@ -60,7 +63,11 @@ function start-talk($exe) {
   if (Test-Path "$PSScriptRoot\force-workdir.txt") { return (Start-Process $exe -ArgumentList '-workdir', "`"$env:APPDATA\Cloud Talk`"" -PassThru) }
   return (Start-Process $exe -PassThru)
 }
+# what opens the local port in this installer: the auto-pick helper or the xray core
+function core-of($dir) { if (Test-Path "$dir\talknet.exe") { 'talknet' } else { 'xray' } }
+function core-alive($dir) { [bool](Get-Process xray, talknet -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" }) }
 function run-line($dir, $line, $name) {
+  $core = core-of $dir; $up = if ($core -eq 'talknet') { 'auto-pick up on' } else { 'xray up on' }
   $exe = "$dir\CloudTalk.exe"
   New-NetFirewallRule -DisplayName "talk-block-$line" -Direction Outbound -Program $exe -RemoteAddress $tgNets -Action Block | Out-Null
   Set-NetFirewallProfile -All -Enabled True
@@ -76,7 +83,7 @@ function run-line($dir, $line, $name) {
     Start-Sleep 3
     if (Test-Path $log) {
       $t = Get-Content $log -Raw -ErrorAction SilentlyContinue
-      foreach ($k in 'Tgx: brand','enable: auto','xray up on','telegram state 2 (bypass)') { if ($t -match [regex]::Escape($k)) { $seen[$k] = $true } }
+      foreach ($k in 'Tgx: brand','enable: auto',$up,'telegram state 2 (bypass)') { if ($t -match [regex]::Escape($k)) { $seen[$k] = $true } }
       if ($seen['telegram state 2 (bypass)']) { break }
     }
   }
@@ -88,15 +95,15 @@ function run-line($dir, $line, $name) {
   $b = ($t -split "`n" | Select-String 'Tgx: brand' | Select-Object -First 1)
   if ($b -and "$b" -match "brand $line, api set") { ok "${name}: brand $line, api keys from talk.json" } else { bad "${name}: brand line '$b'" }
   if ($seen['enable: auto']) { ok "${name}: direct failed, bypass turned on by itself" } else { bad "${name}: bypass did not turn on" }
-  if ($seen['xray up on']) { ok "${name}: xray core running" } else { bad "${name}: xray core did not start" }
+  if ($seen[$up]) { ok "${name}: $core running" } else { bad "${name}: $core did not start" }
   if ($seen['telegram state 2 (bypass)']) { ok "${name}: Telegram connected through the bypass" } else { bad "${name}: no connection through the bypass" }
-  if (Get-Process xray -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" }) { ok "${name}: xray.exe child alive" } else { bad "${name}: no xray.exe from $dir" }
+  if (core-alive $dir) { ok "${name}: $core.exe child alive" } else { bad "${name}: no $core.exe from $dir" }
   if (Test-Path "$dir\tdata") { bad "${name}: data next to the program, not in AppData" } elseif (Test-Path "$data\tdata") { ok "${name}: data in AppData" } else { bad "${name}: no data folder" }
   $title = (Get-Process CloudTalk -ErrorAction SilentlyContinue | Select-Object -First 1).MainWindowTitle
   if ($title -like "*$name*") { ok "${name}: window title '$title'" } else { note "${name}: window title '$title'" }
   Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue
   Start-Sleep 3
-  if (Get-Process xray -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" }) { bad "${name}: xray.exe survived the client (job object)" } else { ok "${name}: xray.exe ended with the client" }
+  if (core-alive $dir) { bad "${name}: $core.exe survived the client (job object)" } else { ok "${name}: $core.exe ended with the client" }
   Remove-NetFirewallRule -DisplayName "talk-block-$line" -ErrorAction SilentlyContinue
 }
 
@@ -105,6 +112,7 @@ $tgx = "$env:APPDATA\Cloud Talk\tdata\tgx"
 $cabs = @{ cloud = "$R\cabinet.log"; vice = "$R\cabinet-vice.log" }; $ports = @{ cloud = 8081; vice = 8082 }
 New-Item -ItemType Directory -Force C:\cab, C:\donor, C:\donorfake | Out-Null
 "{`"xray`":[$outb],`"mtproto`":[]}" | Out-File C:\cab\talk-profile.json -Encoding ascii
+$env:FAKE_CATALOG = 'C:\cab\catalog.json'   # appears in check-autopick
 $env:FAKE_TELEGRAM = '1'   # the fake cabinets give a link to a bot, as the real ones do
 foreach ($x in 'cloud','vice') {
   New-Item -ItemType File -Force $cabs[$x] | Out-Null
@@ -146,7 +154,7 @@ function pending-codes($port) {
 function run-signin($dir, $mode, $until, $seconds, $keep = $false, $service = 'cloud') {
   $cfg = "{`"api_id`":17349,`"api_hash`":`"344583e45741c457fe1862106095a5eb`",`"version`":`"$ver`",`"test_origin`":`"http://127.0.0.1:8081`",`"test_origin_vice`":`"http://127.0.0.1:8082`",`"bypass`":{`"mode`":`"auto`"}}"
   $cfg | Out-File "$dir\talk.json" -Encoding ascii
-  if (-not $keep) { Remove-Item "$tgx\account*.json", "$tgx\profiles*.json", "$tgx\bypass.json" -ErrorAction SilentlyContinue }
+  if (-not $keep) { Remove-Item "$tgx\account*.json", "$tgx\profiles*.json", "$tgx\bypass.json", "$tgx\catalog.json", "$tgx\pick.json" -ErrorAction SilentlyContinue }
   $log = "$env:APPDATA\Cloud Talk\log.txt"
   Remove-Item $log -ErrorAction SilentlyContinue
   $before = @(pending-codes $ports[$service])   # codes of refused sign-ins stay there
@@ -374,12 +382,206 @@ function check-me($dir, $name) {
   Start-Sleep 2
 }
 
+# The server auto-pick: the catalogue of the account, a server is picked, a dead one is replaced by itself, nothing stays
+# after the sign-out. helper\test\mkcatalog.exe and test keys in talknet.exe — the private CI only.
+function check-autopick($dir, $service) {
+  $mk = "$PSScriptRoot\..\..\..\helper\test\mkcatalog.exe"
+  if ((core-of $dir) -ne 'talknet' -or -not (Test-Path $mk)) { note 'auto-pick: no helper in this installer — not checked'; return }
+  $srv = @{}
+  foreach ($x in @('CI Berlin', 7451), @('CI Oslo', 7452)) {
+    (Get-Content C:\xrsrv\server.json -Raw).Replace('"port":7443', "`"port`":$($x[1])").Replace('access.log', "access-$($x[1]).log") | Out-File "C:\xrsrv\server-$($x[1]).json" -Encoding ascii
+    $srv[$x[0]] = Start-Process C:\xrsrv\xray.exe -ArgumentList 'run','-c',"C:\xrsrv\server-$($x[1]).json" -WindowStyle Hidden -PassThru
+  }
+  $link = { param($p) "vless://$uuid@127.0.0.1:${p}?type=tcp&encryption=none&security=reality&flow=xtls-rprx-vision&sni=www.microsoft.com&fp=chrome&pbk=$pub&sid=$sid#x" }
+  $items = @(@{ id = 's1'; n = 'CI Berlin'; u = (& $link 7451); cc = 'DE' }, @{ id = 's2'; n = 'CI Oslo'; u = (& $link 7452); cc = 'NO' },
+    @{ id = 's3'; n = 'CI Dead'; u = (& $link 7459); cc = 'NL' }, @{ id = 's4'; n = 'CI Moscow'; u = (& $link 7451); cc = 'RU' })
+  [IO.File]::WriteAllText('C:\cab\items.json', ($items | ConvertTo-Json -Depth 4))
+  cmd /c "`"$mk`" < C:\cab\items.json > C:\cab\catalog.json"
+  $t = run-signin $dir 'code' 'auto-pick: ready, auto' 150 $false $service
+  if ($t -match 'catalogue: saved' -and (cab-count $service "companion-sub ok brand=$service") -ge 1) { ok 'auto-pick: the catalogue is downloaded after the sign-in' } else { bad 'auto-pick: no catalogue' }
+  if ($t -match 'auto-pick: ready, auto (CI Berlin|CI Oslo)') { ok "auto-pick: picked $($Matches[1])" } else { bad 'auto-pick: nothing was picked' }
+  # the next start: the remembered server, then it dies
+  $log = "$env:APPDATA\Cloud Talk\log.txt"; Remove-Item $log -ErrorAction SilentlyContinue
+  $null = start-talk "$dir\CloudTalk.exe"
+  $first = ''; $second = ''; $deadline = (Get-Date).AddSeconds(240)
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep 2
+    $t = "$(Get-Content $log -Raw -ErrorAction SilentlyContinue)"
+    $all = @([regex]::Matches($t, 'auto-pick: ready, auto (CI \w+)') | ForEach-Object { $_.Groups[1].Value })
+    if (-not $first -and $all.Count -gt 0 -and $t -match 'telegram state 2 \(bypass\)') {
+      $first = $all[-1]; Start-Sleep 12; Stop-Process -Id $srv[$first].Id -Force -ErrorAction SilentlyContinue
+    } elseif ($first -and $all[-1] -ne $first) { $second = $all[-1]; break }
+  }
+  if ($first) { ok "auto-pick: after a restart — $first, Telegram connected" } else { bad 'auto-pick: no connection after a restart' }
+  if ($second) { ok "auto-pick: the dead server was replaced by itself: $second" } else { bad 'auto-pick: the dead server was not replaced' }
+  Start-Sleep 10; shot 'autopick'
+  $t = "$(Get-Content $log -Raw -ErrorAction SilentlyContinue)"
+  $st = @([regex]::Matches($t, 'telegram state (-?\d+)') | ForEach-Object { $_.Groups[1].Value })
+  if ($st[-1] -eq '2') { ok 'auto-pick: Telegram is connected again' } else { bad "auto-pick: Telegram state $($st[-1]) after the change" }
+  (($t -split "`n") | Select-String 'Tgx:') | Out-File "$R\autopick-tgx.txt" -Encoding utf8
+  if ($t -match 'vless://|cvx1:|127\.0\.0\.1:745') { bad 'auto-pick: a link or an address in the log' } else { ok 'auto-pick: no links and no addresses in the log' }
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  $null = run-signin $dir 'logout' 'account: signed out' 40 $true
+  $left = @('account.json','profiles.json','catalog.json','pick.json' | Where-Object { Test-Path "$tgx\$_" })
+  if ($left.Count -eq 0) { ok 'auto-pick: nothing stays after the sign-out' } else { bad "auto-pick: left after the sign-out: $left" }
+  $srv.Values | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+  Remove-Item C:\cab\catalog.json -ErrorAction SilentlyContinue
+}
+
+# ---------- in-app update. The list and the installer come from a web server on the runner; the entry is signed by the check's own
+# TEST key (dlsign_test.py), which only CI builds accept, through talk.json «test_dlsign_key». live-entry.json — the entries of the
+# published version with OUR signature, as they are in the public list.
+$sign = "$PSScriptRoot\dlsign_test.py"
+$testpub = "$(& python $sign pub)".Trim()
+New-Item -ItemType Directory -Force C:\updsrv | Out-Null
+$web = Start-Process python -ArgumentList '-m','http.server','8080','--bind','127.0.0.1' -WorkingDirectory C:\updsrv -PassThru -WindowStyle Hidden
+function put-list($product, $version, $flavor, $file, $sha, $size, $dsig) {
+  $f = @{ label = 'Windows'; flavor = $flavor; name = $file; sha256 = $sha; size = $size; server = "http://127.0.0.1:8080/$file" }
+  if ($dsig) { $f.dsig = $dsig }
+  @{ products = @{ $product = @{ title = 'CI'; version = $version; notes = 'CI'; files = @($f) } } } | ConvertTo-Json -Depth 8 | Out-File C:\updsrv\downloads.json -Encoding ascii
+}
+# starts the client as version $mine with the list above until $until is in its log; the client is left running
+function run-update($dir, $cfg, $mine, $until, $seconds) {
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  $c = $cfg | ConvertFrom-Json
+  $c.version = $mine
+  $c | Add-Member -NotePropertyName downloads -NotePropertyValue 'http://127.0.0.1:8080/downloads.json' -Force
+  $c | Add-Member -NotePropertyName test_dlsign_key -NotePropertyValue $testpub -Force
+  ($c | ConvertTo-Json -Depth 20 -Compress) | Out-File "$dir\talk.json" -Encoding ascii
+  Remove-Item "$data\log.txt" -ErrorAction SilentlyContinue
+  Remove-Item "$tgx\update" -Recurse -Force -ErrorAction SilentlyContinue
+  $env:TGX_CI_AUTO_UPDATE = '1'
+  $script:updProc = start-talk "$dir\CloudTalk.exe"
+  $env:TGX_CI_AUTO_UPDATE = ''
+  $deadline = (Get-Date).AddSeconds($seconds); $t = ''
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep 2
+    $t = Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue
+    if ($t -match $until) { break }
+  }
+  Start-Sleep 4
+  $t = Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue
+  (@("== $($script:updWhat)") + (($t -split "`n") | Select-String 'Tgx: update')) | Out-File "$R\update-log.txt" -Append -Encoding utf8
+  return "$t"
+}
+function refused($name, $t) {
+  $files = @(Get-ChildItem "$tgx\update" -ErrorAction SilentlyContinue)
+  if ($t -match 'is not signed in the download list, skipped' -and $t -notmatch 'update downloaded|update installer started|sha256 mismatch' -and $files.Count -eq 0) { ok "${name}: not offered, nothing downloaded — $($script:updWhat)" }
+  else { bad "${name}: NOT refused — $($script:updWhat): $(($t -split "`n") | Select-String 'Tgx: update')" }
+}
+# the installer started by the client: the version in the system, the program is open again by itself
+function check-updated($name, $t, $was) {
+  if ($t -match "update check: mine $([regex]::Escape($was)), latest $([regex]::Escape($ver))") { ok "${name}: $was sees $ver" } else { bad "${name}: no update check in the log of $was" }
+  if ($t -match 'update installer started') { ok "${name}: signed entry — downloaded inside the client, sha256 checked, installer started" } else { bad "${name}: the installer was not started: $(($t -split "`n") | Select-String 'Tgx: update')" }
+  $deadline = (Get-Date).AddSeconds(90); $again = $false
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep 3
+    if (Get-Process CloudTalk -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $script:updProc.Id }) { $again = $true; break }
+  }
+  $dv = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudTalk' -ErrorAction SilentlyContinue).DisplayVersion
+  if ($dv -eq $ver) { ok "${name}: version in the system: $dv" } else { bad "${name}: version in the system: $dv" }
+  if ($again) { ok "${name}: the program opened again by itself" } else { bad "${name}: the program did not open again" }
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+}
+function check-update($dir, $name, $product, $other, $setup, $setupPath, $relcfg) {
+  Copy-Item $setupPath "C:\updsrv\$setup" -Force
+  $sha = (Get-FileHash "C:\updsrv\$setup" -Algorithm SHA256).Hash.ToLower()
+  $size = (Get-Item "C:\updsrv\$setup").Length
+  $good = "$(& python $sign sign $product $ver $product $setup $sha $size)".Trim()
+  if ($good.Length -ne 88) { bad "${name}: the test signature was not made: '$good'"; return }
+  $wait = 'is not signed in the download list, skipped|update downloaded|update installer started'
+  foreach ($c in @(
+      @{ what = 'no signature at all'; sig = '' },
+      @{ what = 'a signature over another size'; sig = "$(& python $sign sign $product $ver $product $setup $sha ($size + 1))".Trim() },
+      @{ what = 'a right signature by a key that is not ours'; sig = "$(& python $sign foreign $product $ver $product $setup $sha $size)".Trim() },
+      @{ what = "the signature of the other program ($other)"; sig = "$(& python $sign sign $other $ver $other $setup $sha $size)".Trim() })) {
+    $script:updWhat = $c.what
+    put-list $product $ver $product $setup $sha $size $c.sig
+    refused $name (run-update $dir $talkcfg '0.0.9' $wait 90)
+  }
+  # the build as people have it (talk.json of the installer: our api key) knows only our key, whatever talk.json says
+  if ($relcfg -match '"api_id":\d+' -and $relcfg -notmatch '"api_id":17349\b') {
+    $script:updWhat = "a published build, the entry signed by the check's test key"
+    put-list $product $ver $product $setup $sha $size $good
+    refused $name (run-update $dir $relcfg '0.0.9' $wait 90)
+    # our own signature of the published entry is accepted; the file behind the link is a different one → sha256 mismatch, not run
+    $live = (Get-Content "$PSScriptRoot\live-entry.json" -Raw | ConvertFrom-Json).$product
+    $script:updWhat = "a published build, OUR signature of $($live.version), another file behind the link"
+    'not an installer' | Out-File "C:\updsrv\$($live.file.name)" -Encoding ascii
+    put-list $product $live.version $live.file.flavor $live.file.name $live.file.sha256 $live.file.size $live.file.dsig
+    $t = run-update $dir $relcfg '0.0.9' 'skipped|update sha256 mismatch|update downloaded' 90
+    if ($t -match 'update sha256 mismatch' -and $t -notmatch 'skipped|update downloaded|update installer started') { ok "${name}: our signature of $($live.version) is accepted; a swapped file is not run" } else { bad "${name}: our signature / swapped file: $(($t -split "`n") | Select-String 'Tgx: update')" }
+    Remove-Item "C:\updsrv\$($live.file.name)" -ErrorAction SilentlyContinue
+  } else { bad "${name}: talk.json of the installer has no api key of its own" }
+  $script:updWhat = 'a valid signature'
+  put-list $product $ver $product $setup $sha $size $good
+  check-updated $name (run-update $dir $talkcfg '0.0.9' 'update installer started|skipped|sha256 mismatch' 240) '0.0.9'
+}
+# the published previous version updates itself to this one: the chosen skin and the account stay
+function account-state {
+  $f = Get-Content "$tgx\account.json" -Raw -ErrorAction SilentlyContinue
+  if (-not $f) { return 'signed out (no account.json)' }
+  return "signed in (account.json, protected: $($f -match 'refresh_protected'))"
+}
+function check-over($prev, $dir, $name, $product, $setup, $setupPath, $closed = $true) {
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+  $deadline = (Get-Date).AddSeconds(40)
+  while ((Test-Path "$dir\CloudTalk.exe") -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+  Start-Sleep 3
+  Start-Process $prev -ArgumentList '/S' -Wait
+  $was = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudTalk' -ErrorAction SilentlyContinue).DisplayVersion
+  if ($was -and $was -ne $ver -and (Test-Path "$dir\CloudTalk.exe")) { ok "${name}: the published $was installed" } else { bad "${name}: the previous version: '$was'"; return }
+  $h0 = (Get-FileHash "$dir\CloudTalk.exe").Hash
+  $t = run-skin $dir 'vice-ocean' '' 'skin: chosen, own vice-ocean' 60
+  Remove-Item "$tgx\account*.json", "$tgx\profiles*.json" -ErrorAction SilentlyContinue
+  $tok = (Invoke-RestMethod http://127.0.0.1:8081/issue -Method Post -Body '{}').refresh_token
+  "{`"refresh`":`"$tok`",`"name`":`"CI Anna`"}" | Out-File "$tgx\account.json" -Encoding ascii
+  $t = run-signin $dir 'list' 'profiles from the account|profiles:' 40 $true
+  if ($t -match 'profiles from the account: 1 xray') { ok "${name}: $was is signed in" } else { bad "${name}: $was is not signed in" }
+  # The session of the check is known only to the fake cabinet; the real one answers 401, and that is a sign-out (an outage is not).
+  # The names of the real cabinets lead nowhere on this computer for the time of the check: a rule of the firewall for the program is not
+  # enough, with the bypass on its requests leave through xray. $closed = $false — the control: the same with the real cabinet in reach.
+  $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"; $hosts0 = Get-Content $hosts -Raw
+  if ($closed) { "`r`n127.0.0.1 cabinet.zjd.uk`r`n127.0.0.1 cabinet.0nn.us`r`n127.0.0.1 vice.zjd.uk`r`n" | Out-File $hosts -Append -Encoding ascii }
+  ipconfig /flushdns | Out-Null
+  note "${name}: the account in ${was}: $(account-state)"
+  $sha = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLower(); $size = (Get-Item $setupPath).Length
+  Copy-Item $setupPath "C:\updsrv\$setup" -Force
+  $script:updWhat = "$name $was → $ver"
+  put-list $product $ver $product $setup $sha $size "$(& python $sign sign $product $ver $product $setup $sha $size)".Trim()
+  check-updated $name (run-update $dir $talkcfg $was 'update installer started|sha256 mismatch' 240) $was
+  if ((Get-FileHash "$dir\CloudTalk.exe").Hash -ne $h0) { ok "${name}: the program file is the new one" } else { bad "${name}: the program file is still that of $was" }
+  Copy-Item "$data\log.txt" "$R\over-$($name -replace ' ', '')-$(if ($closed) { 'closed' } else { 'control' }).txt" -ErrorAction SilentlyContinue
+  note "${name}: the account after the update, the program opened by the installer: $(account-state)"
+  if (-not $closed) { Set-Content $hosts $hosts0 -NoNewline -Encoding ascii; return }
+  $t = run-skin $dir '' '' 'skin: start' 60 "$($name -replace ' ', '')-over-$was"
+  if ($t -match 'skin: start, own vice-ocean') { ok "${name}: $was → $ver, the chosen skin stays" } else { bad "${name}: the skin after ${was}: $(($t -split "`n") | Select-String 'skin: start')" }
+  $t = run-signin $dir 'list' 'profiles from the account|profiles:' 40 $true
+  Set-Content $hosts $hosts0 -NoNewline -Encoding ascii; ipconfig /flushdns | Out-Null
+  if ($t -match 'profiles from the account: 1 xray') { ok "${name}: $was → $ver, the account stays signed in" } else { bad "${name}: the account after $was" }
+}
+
 # ---------- Cloud
+# only «over the previous version» (talk-win-over.yml, a few minutes): both lines, and the control with the real cabinet in reach
+if ($env:TALK_CHECK -eq 'over') {
+  if ((fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:TEMP\ViceTalk-Setup.exe")) {
+    $prev = (Get-Content 'prev-url.txt' -First 1).Trim(); $vprev = (Get-Content 'vice-prev-url.txt' -First 1).Trim()
+    Start-Process "$env:TEMP\CloudTalk-Setup.exe" -ArgumentList '/S' -Wait
+    check-over $prev 'C:\Program Files\Cloud Talk' 'Cloud Talk' 'talk-win' "CloudTalk-Setup-$ver.exe" "$env:TEMP\CloudTalk-Setup.exe" $false
+    check-over $prev 'C:\Program Files\Cloud Talk' 'Cloud Talk' 'talk-win' "CloudTalk-Setup-$ver.exe" "$env:TEMP\CloudTalk-Setup.exe"
+    Start-Process "$env:TEMP\ViceTalk-Setup.exe" -ArgumentList '/S' -Wait
+    check-over $vprev 'C:\Program Files\Vice Talk' 'Vice Talk' 'vice-talk-win' "ViceTalk-Setup-$ver.exe" "$env:TEMP\ViceTalk-Setup.exe"
+  }
+  "FAILS=$script:fails" | Tee-Object -FilePath $SUM -Append
+  exit ([int]($script:fails -gt 0))
+}
 if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
   $dir = 'C:\Program Files\Cloud Talk'
   if (Test-Path 'old-url.txt') { check-migration (Get-Content 'old-url.txt' -First 1).Trim() "$env:TEMP\CloudTalk-Setup.exe" $dir } else { bad 'migration: no published installer to update from' }
   Start-Process "$env:TEMP\CloudTalk-Setup.exe" -ArgumentList '/S' -Wait
-  foreach ($f in 'CloudTalk.exe','xray.exe','talk.json','brand.json','skins.rcc','uninstall.exe') { if (Test-Path "$dir\$f") { ok "Cloud: $f installed" } else { bad "Cloud: no $f" } }
+  foreach ($f in 'CloudTalk.exe',"$(core-of $dir).exe",'talk.json','brand.json','skins.rcc','uninstall.exe') { if (Test-Path "$dir\$f") { ok "Cloud: $f installed" } else { bad "Cloud: no $f" } }
+  $relcfg = Get-Content "$dir\talk.json" -Raw   # the one people get
   if ((Get-Content "$dir\brand.json" -Raw) -match '"brand":"cloud"') { ok 'Cloud: brand.json cloud' } else { bad "Cloud: brand.json $(Get-Content "$dir\brand.json" -Raw)" }
   if (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Cloud Talk.lnk") { ok 'Cloud: Start menu shortcut' } else { note 'Cloud: no Start menu shortcut in ProgramData' }
   run-line $dir 'cloud' 'Cloud Talk'
@@ -387,69 +589,13 @@ if (fetch 'setup-url.txt' 'setup-sha.txt' "$env:TEMP\CloudTalk-Setup.exe") {
   check-me $dir 'Cloud Talk'
   check-ways $dir 'Cloud Talk' 'cloud'
   check-signin $dir 'cloud' 'cloud'
+  check-autopick $dir 'cloud'
   check-xmas $dir 'cloud' 'Cloud Talk'
 }
-# ---------- in-app update: an older version of the client (talk.json 0.0.9) downloads this installer and restarts itself
+# ---------- in-app update: only with a valid signature (dsig) of the entry of the download list
 if ($dir -and (Test-Path "$dir\CloudTalk.exe")) {
-  New-Item -ItemType Directory -Force C:\updsrv | Out-Null
-  $ver = (Get-Content "$dir\talk.json" -Raw | ConvertFrom-Json).version
-  $setup = "CloudTalk-Setup-$ver.exe"
-  Copy-Item "$env:TEMP\CloudTalk-Setup.exe" "C:\updsrv\$setup"
-  $sha = (Get-FileHash "C:\updsrv\$setup" -Algorithm SHA256).Hash.ToLower()
-  $size = (Get-Item "C:\updsrv\$setup").Length
-  # the entry is signed (dsig) by the check's own TEST key: only CI builds accept it, through talk.json «test_dlsign_key»
-  $sign = "$PSScriptRoot\dlsign_test.py"
-  $dsig = (& python $sign sign 'talk-win' $ver 'talk-win' $setup $sha $size).Trim()
-  $list = { param($sig) @{ products = @{ 'talk-win' = @{ title = 'Cloud Talk'; version = $ver; notes = 'CI'; files = @(@{ label = 'Windows'; flavor = 'talk-win'; name = $setup; sha256 = $sha; size = $size; dsig = $sig; server = "http://127.0.0.1:8080/$setup" }) } } } | ConvertTo-Json -Depth 8 | Out-File C:\updsrv\downloads.json -Encoding ascii }
-  $web = Start-Process python -ArgumentList '-m','http.server','8080','--bind','127.0.0.1' -WorkingDirectory C:\updsrv -PassThru -WindowStyle Hidden
-  Start-Sleep 2
-  $old = $talkcfg | ConvertFrom-Json
-  $old.version = '0.0.9'
-  $old | Add-Member -NotePropertyName downloads -NotePropertyValue 'http://127.0.0.1:8080/downloads.json' -Force
-  $old | Add-Member -NotePropertyName test_dlsign_key -NotePropertyValue ((& python $sign pub).Trim()) -Force
-  ($old | ConvertTo-Json -Depth 20 -Compress) | Out-File "$dir\talk.json" -Encoding ascii
-  # first a list whose signature does not match (the size is not the one signed): the update must not even be offered
-  & $list ($(& python $sign sign 'talk-win' $ver 'talk-win' $setup $sha ($size + 1)).Trim())
-  Remove-Item "$env:APPDATA\Cloud Talk\log.txt" -ErrorAction SilentlyContinue
-  $env:TGX_CI_AUTO_UPDATE = '1'
-  $badp = start-talk "$dir\CloudTalk.exe"
-  $env:TGX_CI_AUTO_UPDATE = ''
-  $deadline = (Get-Date).AddSeconds(90); $skipped = $false
-  while ((Get-Date) -lt $deadline) {
-    Start-Sleep 3
-    $t = Get-Content "$env:APPDATA\Cloud Talk\log.txt" -Raw -ErrorAction SilentlyContinue
-    if ($t -match 'is not signed in the download list, skipped') { $skipped = $true; break }
-  }
-  Start-Sleep 5
-  $t = Get-Content "$env:APPDATA\Cloud Talk\log.txt" -Raw -ErrorAction SilentlyContinue
-  if ($skipped -and $t -notmatch 'update installer started|update downloaded') { ok 'update: an entry with a wrong signature is not downloaded' } else { bad 'update: wrong signature not refused' }
-  Stop-Process -Id $badp.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 3
-  & $list $dsig
-  Remove-Item "$env:APPDATA\Cloud Talk\log.txt" -ErrorAction SilentlyContinue
-  $env:TGX_CI_AUTO_UPDATE = '1'
-  $oldp = start-talk "$dir\CloudTalk.exe"
-  $env:TGX_CI_AUTO_UPDATE = ''
-  $deadline = (Get-Date).AddSeconds(240); $started = $false
-  while ((Get-Date) -lt $deadline) {
-    Start-Sleep 3
-    $t = Get-Content "$env:APPDATA\Cloud Talk\log.txt" -Raw -ErrorAction SilentlyContinue
-    if ($t -match 'update installer started') { $started = $true; break }
-  }
-  $lg = Get-Content "$env:APPDATA\Cloud Talk\log.txt" -Raw -ErrorAction SilentlyContinue
-  if ($lg -match 'update check: mine 0\.0\.9, latest') { ok 'update: the old client sees the new version' } else { bad 'update: no update check in the log' }
-  if ($started) { ok 'update: downloaded inside the client, sha256 checked, installer started' } else { bad 'update: installer was not started' }
-  $deadline = (Get-Date).AddSeconds(90); $again = $false
-  while ((Get-Date) -lt $deadline) {
-    Start-Sleep 3
-    $p2 = Get-Process CloudTalk -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $oldp.Id }
-    if ($p2) { $again = $true; break }
-  }
-  $dv = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CloudTalk' -ErrorAction SilentlyContinue).DisplayVersion
-  if ($dv -eq $ver) { ok "update: installed version in the system: $dv" } else { bad "update: version in the system: $dv" }
-  if ($again) { ok 'update: the program opened again by itself' } else { bad 'update: the program did not open again' }
-  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue
-  Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
-  Start-Sleep 3
+  check-update $dir 'Cloud Talk' 'talk-win' 'vice-talk-win' "CloudTalk-Setup-$ver.exe" "$env:TEMP\CloudTalk-Setup.exe" $relcfg
+  if (Test-Path 'prev-url.txt') { check-over (Get-Content 'prev-url.txt' -First 1).Trim() $dir 'Cloud Talk' 'talk-win' "CloudTalk-Setup-$ver.exe" "$env:TEMP\CloudTalk-Setup.exe" } else { bad 'Cloud Talk: no published installer for «over the previous version»' }
 }
 $n = (Select-String -Path C:\xrsrv\access.log -Pattern '(149\.154\.|91\.108\.)[0-9.]+:(443|80|5222)' -ErrorAction SilentlyContinue | Measure-Object).Count
 if ($n -gt 0) { ok "test server: $n connections to Telegram data centers went through it" } else { bad 'test server: no Telegram connections in its log' }
@@ -458,6 +604,7 @@ if ($n -gt 0) { ok "test server: $n connections to Telegram data centers went th
 if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:TEMP\ViceTalk-Setup.exe")) {
   Start-Process "$env:TEMP\ViceTalk-Setup.exe" -ArgumentList '/S' -Wait
   $vdir = 'C:\Program Files\Vice Talk'
+  $vrelcfg = Get-Content "$vdir\talk.json" -Raw
   if (Test-Path "$vdir\CloudTalk.exe") { ok 'Vice: installed into its own folder' } else { bad 'Vice: not in C:\Program Files\Vice Talk' }
   if (-not (Test-Path 'C:\Program Files\Cloud Talk\CloudTalk.exe')) { ok 'Vice: Cloud line removed' } else { bad 'Vice: Cloud line still installed' }
   if ((Get-Content "$vdir\brand.json" -Raw) -match '"brand":"vice"') { ok 'Vice: brand.json vice' } else { bad 'Vice: brand.json' }
@@ -487,10 +634,13 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   check-ways $vdir 'Vice Talk' 'vice'
   check-signin $vdir 'vice' 'vice'
   check-signin $vdir 'vice' 'cloud'
+  check-autopick $vdir 'vice'
   check-xmas $vdir 'vice' 'Vice Talk'
   foreach ($x in 'cloud','vice') {
     if ((cab-count $x ' 401|refused') -eq 0) { ok "no token and no code of the other account ever reached the $x cabinet" } else { bad "$x cabinet: $(cab-count $x ' 401|refused') foreign tokens or codes" }
   }
+  check-update $vdir 'Vice Talk' 'vice-talk-win' 'talk-win' "ViceTalk-Setup-$ver.exe" "$env:TEMP\ViceTalk-Setup.exe" $vrelcfg
+  if (Test-Path 'vice-prev-url.txt') { check-over (Get-Content 'vice-prev-url.txt' -First 1).Trim() $vdir 'Vice Talk' 'vice-talk-win' "ViceTalk-Setup-$ver.exe" "$env:TEMP\ViceTalk-Setup.exe" } else { bad 'Vice Talk: no published installer for «over the previous version»' }
   Start-Process "$vdir\uninstall.exe" -ArgumentList '/S' -Wait
   Start-Sleep 3
   if (-not (Test-Path "$vdir\CloudTalk.exe")) { ok 'uninstall /S removed the program' } else { bad 'uninstall left the program' }
@@ -498,6 +648,7 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   if (-not (Test-Path "$vdir\icons")) { ok 'uninstall /S removed the icons folder' } else { bad 'uninstall left the icons folder' }
   if (Test-Path "$env:APPDATA\Cloud Talk") { ok 'uninstall kept the user data folder' } else { note 'no user data folder after uninstall' }
 }
+Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 Copy-Item C:\xrsrv\access.log "$R\server-access.log" -ErrorAction SilentlyContinue
 "FAILS=$script:fails" | Tee-Object -FilePath $SUM -Append
 exit ([int]($script:fails -gt 0))

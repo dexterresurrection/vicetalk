@@ -1,0 +1,22 @@
+{
+ "talk-win": {
+  "version": "0.1.8",
+  "file": {
+   "flavor": "talk-win",
+   "name": "CloudTalk-Setup-0.1.8.exe",
+   "sha256": "7e5fc1de290b34d4d3610793a046a0b79f7d2a66beb11547b0cfa011aa7c838d",
+   "size": 77710625,
+   "dsig": "jVMCa6Sumep+v7ZTGXgAgt251arnFn5zoHYq8TadGRRylJS3nHm+Jnr6uuLM86C93uNHL9/YmPgVPZXhXIU4Dw=="
+  }
+ },
+ "vice-talk-win": {
+  "version": "0.1.8",
+  "file": {
+   "flavor": "vice-talk-win",
+   "name": "ViceTalk-Setup-0.1.8.exe",
+   "sha256": "a7383905538101da4fdd3deaad6536479fd7b869c5cd974762ff084874d6471b",
+   "size": 77854807,
+   "dsig": "m81ziEvTBTcPyLyb/l6aIRQyenaEUFlIOC/oJ3eWRkdtnhIdMmLY9/j8+tLiDT0ncSOX9Nzu8gpPXcxg3pvaBw=="
+  }
+ }
+}

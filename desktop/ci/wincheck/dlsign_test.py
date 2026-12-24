@@ -6,12 +6,14 @@ The key below is a TEST key: only CI builds (Telegram Desktop's public test API 
 
   dlsign_test.py pub                                         the public key, base64
   dlsign_test.py sign PRODUCT VERSION FLAVOR NAME SHA SIZE    dsig, base64
+  dlsign_test.py foreign PRODUCT …                           the same by a key that nobody accepts
 """
 import base64
 import hashlib
 import sys
 
 SEED = bytes.fromhex('5ea1ed0f7e57c0de00000000000000000000000000000000000000000000c1c1')   # CI only
+FOREIGN = bytes.fromhex('f0' * 32)   # nobody's key: a right signature that must be refused
 
 p = 2 ** 255 - 19
 L = 2 ** 252 + 27742317777372353535851937790883648493
@@ -89,7 +91,7 @@ def message(product, version, flavor, name, sha, size):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['pub']:
         print(base64.b64encode(keys(SEED)[2]).decode())
-    elif sys.argv[1:2] == ['sign'] and len(sys.argv) == 8:
-        print(base64.b64encode(sign(SEED, message(*sys.argv[2:8]))).decode())
+    elif sys.argv[1:2] in (['sign'], ['foreign']) and len(sys.argv) == 8:
+        print(base64.b64encode(sign(SEED if sys.argv[1] == 'sign' else FOREIGN, message(*sys.argv[2:8]))).decode())
     else:
         sys.exit(__doc__)

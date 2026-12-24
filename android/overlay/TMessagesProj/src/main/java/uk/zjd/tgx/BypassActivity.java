@@ -43,6 +43,7 @@ public class BypassActivity extends BaseFragment {
     private TextView account;
     private Button accountButton;
     private Button refreshButton;
+    private Button changeButton;
     private RadioGroup choice;
     private LinearLayout donorBox;
     private LinearLayout waysBox;
@@ -171,7 +172,10 @@ public class BypassActivity extends BaseFragment {
         refreshButton.setOnClickListener(v -> {
             refreshButton.setEnabled(false);
             new Thread(() -> {
-                final String err = Account.fetchProfile(getContext());
+                final Context app = ApplicationLoader.applicationContext;
+                final String profile = Account.fetchProfile(app);
+                // with the auto-pick the catalogue is what matters, the servers of the subscription are its fallback
+                final String err = Bypass.autoPick() && Account.loggedIn(app) && Bypass.refreshCatalog(true) == null ? null : profile;
                 AndroidUtilities.runOnUIThread(() -> {
                     refreshButton.setEnabled(true);
                     refreshButton.setText(err == null ? Brand.t("Серверы обновлены", "Servers refreshed") : err);
@@ -180,6 +184,12 @@ public class BypassActivity extends BaseFragment {
             }).start();
         });
         box.addView(refreshButton, row());
+        changeButton = button(context);
+        changeButton.setOnClickListener(v -> {
+            Bypass.changeServer();
+            update();
+        });
+        box.addView(changeButton, row());
 
         final RadioGroup group = new RadioGroup(context);
         group.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(8));
@@ -466,6 +476,9 @@ public class BypassActivity extends BaseFragment {
         waysTitle.setText(Brand.t("Чем войти в аккаунт " + service + ":", "Sign in to " + service + " with:"));
         showDonors();
         refreshButton.setVisibility(in ? View.VISIBLE : View.GONE);
+        changeButton.setVisibility(Bypass.canChangeServer() ? View.VISIBLE : View.GONE);
+        changeButton.setEnabled(!Bypass.changingServer());
+        changeButton.setText(Bypass.changingServer() ? Brand.t("Подбираем сервер…", "Picking a server…") : Brand.t("Сменить сервер", "Change the server"));
         final int st = ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState();
         final String conn;
         switch (st) {
@@ -487,7 +500,10 @@ public class BypassActivity extends BaseFragment {
         final StringBuilder sb = new StringBuilder();
         sb.append(Bypass.statusLine()).append('\n');
         sb.append(Brand.t("Telegram: ", "Telegram: ")).append(conn).append('\n');
-        sb.append(Brand.t("Серверов связи: ", "Servers: ")).append(Bypass.profileCount())
+        if (!Bypass.serverSpeed().isEmpty()) {
+            sb.append(Brand.t("Скорость при проверке: ", "Speed when checked: ")).append(Bypass.serverSpeed()).append('\n');
+        }
+        sb.append(Bypass.autoPick() ? Brand.t("Запасных серверов: ", "Fallback servers: ") : Brand.t("Серверов связи: ", "Servers: ")).append(Bypass.profileCount())
                 .append(Brand.t(", MTProto-прокси: ", ", MTProto proxies: ")).append(Bypass.mtprotoCount());
         if (!Bypass.lastError().isEmpty()) {
             sb.append('\n').append(Brand.t("Ошибка: ", "Error: ")).append(Bypass.lastError());

@@ -5,6 +5,8 @@
 # tools/cv_icon_sets.py) go to $INSTDIR\icons, the app picks the set by the person's theme (no dates, owner 03.12.2026).
 # talk.json (api keys; no bypass profiles — they come from the CloudVPN account) is made here from
 # /root/vicetalk-secrets/talk.json and is never in the repository. NSIS kit: desktop/installer (copy, kit-commit.txt).
+# TALKNET=<dir with windows/talknet.exe> — the auto-pick helper instead of the xray core (docs/HELPER.md), built and keyed
+# outside this repository; without it the build works as before, with the servers of the subscription.
 set -euo pipefail
 ZIP=$1; VER=$2
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,6 +17,13 @@ STAGE=$(mktemp -d -p "${TMPDIR:-/tmp}" talkwin.XXXXXX)
 trap 'rm -rf "$STAGE"' EXIT
 python3 -I -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$ZIP" "$STAGE"
 [ -f "$STAGE/CloudTalk/CloudTalk.exe" ] || { echo "no CloudTalk.exe in $ZIP"; exit 1; }
+if [ -n "${TALKNET:-}" ]; then
+  [ "$(head -c 2 "$TALKNET/windows/talknet.exe")" = MZ ] || { echo "no helper in $TALKNET"; exit 1; }
+  cp "$TALKNET/windows/talknet.exe" "$STAGE/CloudTalk/talknet.exe"; rm -f "$STAGE/CloudTalk/xray.exe"
+  echo "auto-pick helper: $(cat "$TALKNET/VERSION" 2>/dev/null || echo '?')"
+else
+  echo "NOTE: no TALKNET — this release has no server auto-pick"
+fi
 umask 077
 python3 -I - "$SECRETS" "$VER" > "$STAGE/CloudTalk/talk.json" <<'PY'
 import json, sys

@@ -1,0 +1,5 @@
+if (NOT EXISTS ${FLAG})
+    file(TOUCH ${FLAG})
+    message("LINK : fatal error LNK1102: out of memory")
+    message(FATAL_ERROR "the first attempt")
+endif()

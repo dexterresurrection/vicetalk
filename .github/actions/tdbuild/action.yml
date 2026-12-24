@@ -22,6 +22,22 @@ runs:
         minimum-size: 24GB
         maximum-size: 32GB
         disk-root: "C:"
+    # a second page file on the disk of the build when it has the room (the linker, LNK1102)
+    - name: room for a second page file
+      shell: pwsh
+      run: |
+        $d = Get-PSDrive D -ErrorAction SilentlyContinue
+        $free = if ($d) { [math]::Round($d.Free / 1GB) } else { 0 }
+        $ok = if ($free -ge 70) { 1 } else { 0 }
+        Write-Host "D: $free GB free -> second page file: $ok"
+        "PAGE_D=$ok" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+    - name: memory for the linker (second page file)
+      if: env.PAGE_D == '1'
+      uses: al-cheb/configure-pagefile-action@a3b6ebd6b634da88790d9c58d4b37a7f4a7b8708   # v1.4
+      with:
+        minimum-size: 16GB
+        maximum-size: 16GB
+        disk-root: "D:"
     - name: memory for the compiler (parallel cl.exe)
       shell: pwsh
       run: |
@@ -30,16 +46,19 @@ runs:
         $mp = [math]::Max(1, [math]::Min([int]$cs.NumberOfLogicalProcessors, [math]::Floor($ram / 3.5)))
         Write-Host "cores $($cs.NumberOfLogicalProcessors), RAM $ram GB -> CL_MPCount=$mp"
         "CL_MP=$mp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-    - name: configure and build
+    - name: configure
       shell: cmd
       run: |
         cd %TBUILD%\tdesktop\Telegram
         call configure.bat x64 -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON > %GITHUB_WORKSPACE%\configure.log 2>&1 || (type %GITHUB_WORKSPACE%\configure.log & exit /b 1)
-        cmake --build ..\out --config Release -- /v:m /m:1 /p:CL_MPCount=%CL_MP% > %GITHUB_WORKSPACE%\build.log 2>&1
-        set RC=%ERRORLEVEL%
-        findstr /R /C:"error " /C:"error:" %GITHUB_WORKSPACE%\build.log > %GITHUB_WORKSPACE%\errors.txt
-        type %GITHUB_WORKSPACE%\errors.txt | more +0
-        exit /b %RC%
+    - name: build
+      shell: pwsh
+      run: |
+        Set-Location "$env:TBUILD\tdesktop\Telegram"
+        & "$env:GITHUB_WORKSPACE\talk\desktop\ci\build_exe.ps1" -Tree '..\out' -Log "$env:GITHUB_WORKSPACE\build.log" -Mem "$env:GITHUB_WORKSPACE\mem.csv"
+        $rc = $LASTEXITCODE
+        Select-String -Path "$env:GITHUB_WORKSPACE\build.log" -Pattern 'error [A-Z]+[0-9]+|error:' | ForEach-Object { $_.Line } | Out-File "$env:GITHUB_WORKSPACE\errors.txt" -Encoding utf8
+        exit $rc
     - name: package
       shell: bash
       run: |
@@ -63,4 +82,5 @@ runs:
           configure.log
           build.log
           errors.txt
+          mem.csv
         retention-days: 7

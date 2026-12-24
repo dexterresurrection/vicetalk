@@ -1,6 +1,6 @@
 ; Cloud Talk / Vice Talk for Windows — installer on the shared CloudVPN kit (cloudinstaller.nsh, copy of
 ; /root/cloudvpn-windows/installer/kit, commit in kit-commit.txt).
-;   makensis -DSTAGE=<dir with CloudTalk.exe, xray.exe, talk.json, skins.rcc> -DVERSION=0.1.0 -DOUTFILE=CloudTalk-Setup.exe cloudtalk.nsi
+;   makensis -DSTAGE=<dir with CloudTalk.exe, xray.exe or talknet.exe, talk.json, skins.rcc> -DVERSION=0.1.0 -DOUTFILE=CloudTalk-Setup.exe cloudtalk.nsi
 ;   makensis -DCI_BRAND=vice … -DOUTFILE=ViceTalk-Setup.exe cloudtalk.nsi
 ; talk.json (api keys, bypass profiles) is made on our side at release time and is never in the repository.
 Unicode true
@@ -61,7 +61,14 @@ Section "main"
   !insertmacro CI_TAKEOVER
   SetOutPath "$INSTDIR"
   File "${STAGE}\${CI_EXE}"
+  ; the bypass: the auto-pick helper (docs/HELPER.md) when the release has it, otherwise the xray core
+!if /FileExists "${STAGE}\talknet.exe"
+  File "${STAGE}\talknet.exe"
+  Delete "$INSTDIR\xray.exe"
+!else
   File "${STAGE}\xray.exe"
+  Delete "$INSTDIR\talknet.exe"
+!endif
   File "${STAGE}\talk.json"
   File "${STAGE}\skins.rcc"   ; the 12 skins (tools/pack_skins_rcc.py)
   ; both icon sets (usual and New Year, both lines): the app points the person's own shortcuts at the set of its theme
@@ -99,6 +106,7 @@ Section "Uninstall"
   Sleep 800
   Delete "$INSTDIR\${CI_EXE}"
   Delete "$INSTDIR\xray.exe"
+  Delete "$INSTDIR\talknet.exe"
   Delete "$INSTDIR\talk.json"
   Delete "$INSTDIR\skins.rcc"
   Delete "$INSTDIR\uninstall.exe"

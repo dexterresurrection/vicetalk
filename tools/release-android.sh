@@ -4,6 +4,8 @@
 # Secrets stay outside the repository: /root/vicetalk-secrets/talk.json (chmod 600) =
 #   {"api_id":…, "api_hash":"…", "bypass":{"mode":"auto","xray":[outbound…],"mtproto":[{"server","port","secret"}…],
 #    "profiles_url":"…"}}
+# TALKNET=<dir with android/<abi>/libtalknet.so> — the auto-pick helper instead of the xray core (docs/HELPER.md); it is built
+# and keyed outside this repository. Without it the build works as before, with the servers of the subscription.
 # Signing runs in the s3client-builder:2 image (Android SDK); wait for memory first, no build lock needed (light).
 set -euo pipefail
 IN=$1; VER=$2; OUT=${3:-/root/vicetalk/out/$VER}
@@ -25,9 +27,16 @@ b.update({k: secrets[k] for k in ('api_id', 'api_hash', 'bypass') if k in secret
 print(json.dumps(b, ensure_ascii=False, separators=(',', ':')))
 PY
 }
+HELPER=()
+if [ -n "${TALKNET:-}" ]; then
+  [ -f "$TALKNET/android/arm64-v8a/libtalknet.so" ] || { echo "no helper in $TALKNET"; exit 1; }
+  HELPER=(--helper "$TALKNET/android"); echo "auto-pick helper: $(cat "$TALKNET/VERSION" 2>/dev/null || echo '?')"
+else
+  echo "NOTE: no TALKNET — this release has no server auto-pick"
+fi
 CLOUD=$(brand cloud); VICE=$(brand vice)
-python3 "$ROOT/tools/brand_apk.py" --in "$IN" --out "$OUT/CloudTalk-$VER.apk" --keystore-props "$KS" --brand "$CLOUD" --any-cert --drop-abi x86
-python3 "$ROOT/tools/brand_apk.py" --in "$IN" --out "$OUT/CloudTalk-arm64-$VER.apk" --keystore-props "$KS" --brand "$CLOUD" --any-cert --keep-abi arm64-v8a
+python3 "$ROOT/tools/brand_apk.py" --in "$IN" --out "$OUT/CloudTalk-$VER.apk" --keystore-props "$KS" --brand "$CLOUD" --any-cert --drop-abi x86 "${HELPER[@]}"
+python3 "$ROOT/tools/brand_apk.py" --in "$IN" --out "$OUT/CloudTalk-arm64-$VER.apk" --keystore-props "$KS" --brand "$CLOUD" --any-cert --keep-abi arm64-v8a "${HELPER[@]}"
 python3 "$ROOT/tools/brand_apk.py" --in "$OUT/CloudTalk-$VER.apk" --out "$OUT/ViceTalk-$VER.apk" --keystore-props "$KS" --brand "$VICE" \
   --enable ViceIcon --disable DefaultIcon --label alias
 python3 "$ROOT/tools/brand_apk.py" --in "$OUT/CloudTalk-arm64-$VER.apk" --out "$OUT/ViceTalk-arm64-$VER.apk" --keystore-props "$KS" --brand "$VICE" \

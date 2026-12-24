@@ -187,6 +187,15 @@ tap_text "(always connected|всегда на связи)" 30 >/dev/null; sleep 
 if tap_text "telegram" 25 && wait_log 'sign-in: opens https://t\.me/ci via=' 25 >/dev/null; then
   sleep 2
   adb shell am force-stop $PKG
+  # 23.12.2026: the key is kept and waited for without the screen, and there is no sign-in without the confirmation
+  adb logcat -c
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  if wait_log "sign-in: waiting for the confirmation of the started one" 40 >/dev/null; then ok "started sign-in: the key is kept — after Talk was closed it waits for the same code"
+  else bad "started sign-in: the key was not kept"; fi
+  sleep 8
+  if adb logcat -d -s tgx:I 2>/dev/null | grep -q "sign-in: done"; then bad "started sign-in: signed in without the confirmation"
+  else ok "started sign-in: no sign-in without the confirmation"; fi
+  adb shell am force-stop $PKG
   # every code not confirmed yet: a code left from the buttons above (no «Отмена» found) is the one Talk keeps
   codes=$(curl -s http://127.0.0.1:8081/pending | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)))')
   if [ -n "$codes" ]; then
@@ -209,6 +218,22 @@ adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12; system_windows; shot 07-vice-first
 ways_check vice 'Чем войти в аккаунт Vice VPN' 8082
 if [ ! -s results/cabinet.log ]; then ok "vice sign-in: nothing went to the Cloud cabinet"; else bad "vice sign-in: requests to the Cloud cabinet"; fi
+# 23.12.2026: the started code is forgotten when its time is out (the emulator clock 11 min ahead) — not waited for again
+adb logcat -c
+if tap_text "telegram" 25 && wait_log 'sign-in: opens https://t\.me/ci via=' 25 >/dev/null; then
+  sleep 2; adb shell am force-stop $PKG
+  adb shell settings put global auto_time 0 >/dev/null 2>&1
+  adb shell date -u "$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)+d.timedelta(minutes=11)).strftime("%m%d%H%M%Y.%S"))')" >/dev/null 2>&1
+  note "emulator clock: $(adb shell date -u | tr -d '\r')"
+  adb logcat -c
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  if wait_log "sign-in: the started code expired or is not needed — forgotten" 40 >/dev/null; then ok "started sign-in: the key is forgotten when its time is out"
+  else bad "started sign-in: the expired key is not forgotten"; fi
+  sleep 3
+  if adb logcat -d -s tgx:I 2>/dev/null | grep -q "waiting for the confirmation of the started one"; then bad "started sign-in: the expired code is waited for again"
+  else ok "started sign-in: the expired code is not waited for again"; fi
+  adb shell settings put global auto_time 1 >/dev/null 2>&1
+else bad "started sign-in (time out): «telegram» did not start a sign-in"; fi
 if crashed; then bad "sign-in: crash"; adb logcat -d | grep -A25 -m1 "FATAL EXCEPTION" | tee -a "$SUM"; fi
 if [ -n "${SHORT:-}" ]; then
   adb logcat -d -v time > "$R/logcat.txt" 2>/dev/null

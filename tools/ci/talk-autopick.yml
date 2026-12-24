@@ -1,0 +1,62 @@
+name: talk-autopick
+# Cloud/Vice Talk for Android — emulator check of the server auto-pick (docs/HELPER.md) on a build of build.yml of this
+# repository: the helper takes the place of the xray core, a fake cabinet gives the catalogue, local servers live and die
+# (android/ci/prepare-autopick.sh, check-autopick.sh). helper/ — the helper's own CI build with test keys, put there by
+# tools/ci-mirror.sh (HELPER=…); it is in the private CI repository only.
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: run id of build.yml whose «apk» artifact is checked
+        required: true
+      matrix:
+        description: 'JSON list of {"api", "line"}'
+        default: '[{"api":34,"line":"vice"},{"api":28,"line":"cloud"}]'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: local servers, catalogues, APKs with the helper
+        run: bash android/ci/prepare-autopick.sh
+      - name: emulator check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: API=${{ matrix.api }} LINE=${{ matrix.line }} bash android/ci/check-autopick.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-api-${{ matrix.api }}-${{ matrix.line }}
+          path: results
+          retention-days: 5

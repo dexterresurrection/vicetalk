@@ -11,6 +11,9 @@ REPO=https://github.com/dexterresurrection/vicetalk.git
 HELPER='!f() { echo username=x-access-token; echo "password=$(cat /root/chihua.txt)"; }; f'
 MSG=${1:-"Update"}
 if git -C "$SRC" ls-files | grep -E '\.(jks|keystore|p12|pem)$|keystore/|secrets' ; then echo "refusing: key-like files are tracked"; exit 1; fi
+# the auto-pick helper is a separate closed program: neither it nor its keys nor a catalogue may get here (docs/HELPER.md)
+if git -C "$SRC" ls-files | grep -E '(^|/)talknet/|libtalknet|talknet\.exe$|cvx_?keys|catalog\.json$' ; then echo "refusing: files of the helper are tracked"; exit 1; fi
+if git -C "$SRC" grep -lIE 'TNKEYS0[1]|cvx1:[A-Za-z0-9_-]{16}|master_se[c]ret' HEAD -- ; then echo "refusing: helper keys or a catalogue in the tree"; exit 1; fi
 if [ ! -d "$PUB/.git" ]; then
   git init -q -b main "$PUB"
   git -C "$PUB" remote add origin "$REPO"

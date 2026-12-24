@@ -1,0 +1,49 @@
+name: talk-win-over
+# Установщики Cloud Talk / Vice Talk на настоящей Windows (desktop/ci/wincheck/check.ps1): установка, обход при закрытом
+# брандмауэром Telegram, вход, Vice поверх Cloud, удаление, место окна мессенджера (me-open.json, 0.1.3). Установщики —
+# релиз «installers» этого же репозитория (без чужих ссылок).
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: installers (release «installers» of this repository)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p dl
+          gh release download installers --repo "$GITHUB_REPOSITORY" --dir dl
+          (cd dl && sha256sum -c SHA256SUMS)
+          ver=$(tr -d ' \r\n' < VERSION)
+          c=dl/CloudTalk-Setup-$ver.exe; v=dl/ViceTalk-Setup-$ver.exe
+          # the oldest published one (0.1.3: its New Year theme) and the last published one of both lines
+          old=$(ls dl/CloudTalk-Setup-*.exe | grep -v -- "-$ver.exe" | sort -V | head -1)
+          prev=$(ls dl/CloudTalk-Setup-*.exe | grep -v -- "-$ver.exe" | sort -V | tail -1)
+          vprev=$(ls dl/ViceTalk-Setup-*.exe | grep -v -- "-$ver.exe" | sort -V | tail -1)
+          ls -la "$c" "$v" "$old" "$prev" "$vprev"
+          cd desktop/ci/wincheck
+          # сумма — со стандартного входа: для пути с обратной косой sha256sum ставит её перед строкой (0.1.3: ложный FAIL sha256)
+          cygpath -w "$GITHUB_WORKSPACE/$c" > setup-url.txt; sha256sum < "$GITHUB_WORKSPACE/$c" | cut -d' ' -f1 > setup-sha.txt
+          cygpath -w "$GITHUB_WORKSPACE/$v" > vice-url.txt; sha256sum < "$GITHUB_WORKSPACE/$v" | cut -d' ' -f1 > vice-sha.txt
+          cygpath -w "$GITHUB_WORKSPACE/$old" > old-url.txt
+          cygpath -w "$GITHUB_WORKSPACE/$prev" > prev-url.txt
+          cygpath -w "$GITHUB_WORKSPACE/$vprev" > vice-prev-url.txt
+          cat setup-url.txt vice-url.txt old-url.txt prev-url.txt vice-prev-url.txt
+      - name: check
+        shell: pwsh
+        working-directory: desktop/ci/wincheck
+        env:
+          TALK_CHECK: over
+        run: ./check.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          path: desktop/ci/wincheck/results

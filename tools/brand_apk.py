@@ -190,6 +190,7 @@ def main():
     ap.add_argument('--any-cert', action='store_true', help='исходный APK подписан другим ключом (сборка CI)')
     ap.add_argument('--keep-abi', help='оставить только эту архитектуру в lib/ (arm64-v8a — «облегчённый» APK)')
     ap.add_argument('--drop-abi', help='убрать эту архитектуру из lib/ (x86: у Telegram её нет, только чужие мелкие библиотеки)')
+    ap.add_argument('--helper', help='папка с <abi>/libtalknet.so (docs/HELPER.md): ставится вместо ядра lib/<abi>/libxray.so')
     a = ap.parse_args()
 
     brand = json.dumps(json.loads(a.brand), ensure_ascii=False, separators=(',', ':'))
@@ -217,7 +218,7 @@ def main():
                 raise SystemExit(f'нет ресурса {a.label if not label_id else a.icon} в APK')
 
         with zipfile.ZipFile(f'{work}/in.apk') as zin, zipfile.ZipFile(f'{work}/unsigned.apk', 'w') as zout:
-            names = zin.namelist()
+            names, helpers = zin.namelist(), 0
             if a.brand_path not in names:
                 raise SystemExit(f'в APK нет {a.brand_path}: у Cloud-сборки он должен быть (линия cloud)')
             for info in zin.infolist():
@@ -229,6 +230,18 @@ def main():
                 if a.drop_abi and n.startswith(f'lib/{a.drop_abi}/'):
                     continue
                 data = zin.read(n)
+                if a.helper and re.fullmatch(r'lib/[^/]+/libtalknet\.so', n):
+                    continue
+                if a.helper and re.fullmatch(r'lib/[^/]+/libxray\.so', n):   # сжатие то же: программа запускается из nativeLibraryDir
+                    abi = n.split('/')[1]
+                    src = os.path.join(a.helper, abi, 'libtalknet.so')
+                    if not os.path.isfile(src):
+                        raise SystemExit(f'нет помощника для {abi}: {src}')
+                    n, data = f'lib/{abi}/libtalknet.so', open(src, 'rb').read()
+                    if data[:4] != b'\x7fELF':
+                        raise SystemExit(f'{src} — не программа')
+                    helpers += 1
+                    print(f'{n}: вместо libxray.so ({len(data)} байт)')
                 if n == 'AndroidManifest.xml' and a.enable:
                     data, done = patch_manifest(data, a.enable, a.disable, label_id, icon_id)
                     for d in done:
@@ -240,6 +253,8 @@ def main():
                 zi.compress_type = info.compress_type
                 zi.external_attr = info.external_attr
                 zout.writestr(zi, data)
+        if a.helper and not helpers:
+            raise SystemExit('в APK нет lib/<abi>/libxray.so — помощника некуда поставить')
 
         bt = f'$ANDROID_HOME/build-tools/{BUILD_TOOLS}'
         env = {'KS_PASS': kp['storePassword'], 'KEY_PASS': kp.get('keyPassword', kp['storePassword']), 'KEY_ALIAS': kp['keyAlias']}

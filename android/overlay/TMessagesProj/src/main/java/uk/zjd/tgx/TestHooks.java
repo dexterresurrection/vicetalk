@@ -30,7 +30,8 @@ import java.util.ArrayList;
  * {@code tgx_test=login [phone=99966XYYYY]} — sign in on Telegram's TEST servers with a test number (code = the data
  * centre digit five times, core.telegram.org/api/auth#test-accounts; a new number is signed up as «Talk CI»);
  * {@code send} — a message to Saved Messages; {@code skin id=<skin>} — as if picked on the sheet; {@code chat} — Saved
- * Messages; {@code settings}; {@code sheet} — the sheet «Оформление». A release build ignores all of it (OurApps.testBuild).
+ * Messages; {@code settings}; {@code sheet} — the sheet «Оформление»; {@code state}; {@code server} — «Сменить сервер»; {@code ourvpn
+ * state=on|off}; {@code signout}. A release build ignores all of it (OurApps.testBuild).
  */
 public final class TestHooks {
     private static final String TAG = "tgx";
@@ -89,6 +90,20 @@ public final class TestHooks {
                         last.presentFragment(new SettingsActivity());
                         note("settings opened");
                     }
+                    break;
+                case "state":       // is Telegram connected now
+                    note("telegram state now " + ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState());
+                    break;
+                case "server":      // «Сменить сервер» of the auto-pick
+                    Bypass.changeServer();
+                    break;
+                case "ourvpn":      // state=on|off — as if our VPN app were turned on or off
+                    final boolean vpn = "on".equals(x.getString("state"));
+                    Bypass.onOurVpn(vpn, "test", vpn ? "on (test)" : "off (test)");
+                    break;
+                case "signout":
+                    Account.logout(a);
+                    note("signed out");
                     break;
                 case "sheet":
                     ThemePicker.show(last);
