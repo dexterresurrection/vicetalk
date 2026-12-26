@@ -5,6 +5,11 @@ name: talk-win-build
 # Windows), чтобы не собирать заново. Ключей нет; установщики и подпись — на сервере (tools/release-windows.sh).
 on:
   workflow_dispatch:
+    inputs:
+      fresh:
+        description: "1 — всё с нуля, без объектных файлов прошлой сборки (релиз «tree»)"
+        required: false
+        default: ""
 env:
   TD_TAG: v7.4.4
   XRAY: v26.11.9
@@ -17,11 +22,20 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 350
     permissions:
-      contents: read
+      contents: write   # релиз «tree»: объектные файлы для следующей сборки (desktop/ci/tree.ps1)
     steps:
       - uses: actions/checkout@v4
         with:
           path: talk
+      - name: the scripts can be read at all   # a slip in them must not cost the hours of the build
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem talk/desktop/ci -Recurse -Filter *.ps1) {
+            $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
+            $errors | ForEach-Object { $bad++; "$($f.Name):$($_.Extent.StartLineNumber) $($_.Message)" }
+          }
+          if ($bad) { exit 1 }
       - name: libraries (release «libs» of this repository)
         shell: bash
         env:
@@ -31,7 +45,30 @@ jobs:
           mkdir -p libs-in
           gh release download libs --repo "$GITHUB_REPOSITORY" --pattern Libraries.7z --dir libs-in
           gh release download libs --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir libs-in
+          echo "LIBS_KEY=$(cut -c1-64 libs-in/SHA256SUMS | head -1)" >> "$GITHUB_ENV"
           (cd libs-in && sha256sum -c SHA256SUMS && rm SHA256SUMS)
           ls -la libs-in
+      - name: compiled files of the last build (release «tree», if there is one)
+        if: inputs.fresh != '1'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tree
+          gh release download tree --repo "$GITHUB_REPOSITORY" --dir tree || { echo "none: a full build"; rm -f tree/*; }
+          ls -la tree
       - name: build Cloud Talk
         uses: ./talk/.github/actions/tdbuild
+      # the exe is already in the artifacts: whatever happens here does not spoil the build
+      - name: keep the compiled files for the next build
+        if: success()
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          & "$env:GITHUB_WORKSPACE\talk\desktop\ci\tree.ps1" -Do save -Src "$env:TBUILD\tdesktop" -Saved "$env:GITHUB_WORKSPACE\tree" -Key (Get-Content "$env:GITHUB_WORKSPACE\tree-key.txt" -Raw)
+          gh release delete tree --yes --repo $env:GITHUB_REPOSITORY 2>$null
+          gh release create tree --repo $env:GITHUB_REPOSITORY --title tree --notes "Compiled files of run $env:GITHUB_RUN_ID, not for people" --prerelease (Get-ChildItem tree -File | ForEach-Object { $_.FullName })
+          exit $LASTEXITCODE

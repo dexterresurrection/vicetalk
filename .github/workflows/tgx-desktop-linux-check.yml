@@ -66,6 +66,15 @@ jobs:
           echo "generated: $(wc -l < generated.txt) of $(wc -l < custom.txt) custom outputs"
           [ -s generated.txt ] || cp /usr/src/tdesktop/objects.txt generated.txt
           timeout 4200 ninja -f "$NF" -k 0 $(cat generated.txt) < /dev/null || echo "generated: a part has failed (looked at below through the files that need it)"
+          # The pictures of the program (qrc_telegram.cpp) are packed by a step that waits for all of Telegram's libraries, and some
+          # of them do not compile on this image (above; the same 18 of 19 for 0.1.8). The step itself needs none of them: its
+          # own command is run here, so a missing picture or a broken list is still an error.
+          grep -E '/qrc_[A-Za-z0-9_]+\.cpp$' generated.txt | grep -E '(^|/)Telegram_autogen/' | while read -r q; do
+            [ -f "$q" ] && continue
+            c=$(ninja -f "$NF" -t commands "$q" | tail -1)
+            case "$c" in *cmake_autorcc*) ;; *) echo "not a command of the pictures: $c"; continue;; esac
+            if bash -c "$c" > rcc.log 2>&1 && [ -f "$q" ]; then echo "packed by its own command: $q"; else cat rcc.log; echo "FAILED: $q"; fi
+          done
           one() {
             cmd=$(ninja -f "$NF" -t commands "$1" | tail -1)
             mkdir -p "$(dirname "$1")"

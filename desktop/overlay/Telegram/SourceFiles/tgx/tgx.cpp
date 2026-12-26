@@ -49,6 +49,7 @@ Licensed under GNU GPL v3 with the OpenSSL exception, like Telegram Desktop.
 
 #include <openssl/evp.h>
 #include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 #include <QtNetwork/QTcpServer>
@@ -136,25 +137,40 @@ bool PortOpen(int port) {
 		return false;
 	}
 	auto socket = QTcpSocket();
+	socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
 	socket.connectToHost(QHostAddress(kLocal), quint16(port));
 	return socket.waitForConnected(300);
 }
 
 // Both halves of SOCKS5 can be opened. Asking only whether somebody answers there is not enough: a port may be taken
-// silently (on Windows also by a reserved range).
+// silently (on Windows also by a reserved range). Without the proxy of the application: at the start it is still our local
+// one of the last run with nobody behind it, a UDP socket would go to it, wait for 5 s and call every port taken.
 bool PortFree(int port) {
 	if (port <= 0 || PortOpen(port)) {
 		return false;
 	}
 	auto tcp = QTcpServer();
 	auto udp = QUdpSocket();
+	tcp.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+	udp.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
 	return tcp.listen(QHostAddress(kLocal), quint16(port))
 		&& udp.bind(QHostAddress(kLocal), quint16(port), QAbstractSocket::DontShareAddress);
 }
 
 void OfferSignIn();
 bool SignedIn(); // to our account
+crl::time ProbeEvery();
 void RefreshCatalog(bool force);
+
+// Past our own bypass, as the system says. What brings the bypass back (the account, its servers, an update) must not depend
+// on it: at the start its port is not open yet, and with old servers only a new list helps.
+class SystemProxies final : public QNetworkProxyFactory {
+public:
+	QList<QNetworkProxy> queryProxy(const QNetworkProxyQuery &query) override {
+		return systemProxyForQuery(query);
+	}
+
+};
 
 // ---------------------------------------------------------------- the auto-pick helper: a separate program next to ours that
 // opens the local SOCKS5 instead of the xray core, picks a working server from the catalogue of the account (as Vice VPN does)
@@ -224,6 +240,10 @@ public:
 	bool changeServer(); // false — there is nothing to change
 	void notifyStatus() {
 		updateStatus();
+	}
+	// the proxy of the whole application is our local port: of a bypass that works, of one that does not or of the last run
+	bool appProxyOurs() const {
+		return ourProxyCurrent();
 	}
 
 private:
@@ -420,13 +440,15 @@ void Bypass::tick() {
 			_state.insert(u"need_until"_q, double(QDateTime::currentMSecsSinceEpoch() + kRemember));
 			save();
 			enable(u"auto: no direct connection for %1 s"_q.arg((now - _connectingSince) / 1000));
-		} else if (_active && now - _lastProbe >= kProbeEvery) {
+		} else if (_active && now - _lastProbe >= ProbeEvery()) {
 			_lastProbe = now;
 			// off the UI thread: up to 4 TCP connects of 3 s each
 			crl::async([=] {
 				auto ok = 0;
 				for (const auto ip : { "149.154.175.50", "149.154.167.51", "149.154.175.100", "149.154.167.91" }) {
 					auto socket = QTcpSocket();
+					// the proxy of the application is our bypass now: through it every address answers
+					socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
 					socket.connectToHost(QHostAddress(QString::fromLatin1(ip)), 443);
 					if (socket.waitForConnected(3000) && ++ok >= 2) {
 						break;
@@ -613,6 +635,7 @@ QJsonObject Bypass::profiles() const {
 
 QJsonObject Bypass::config(const QJsonArray &outbounds) const {
 	auto outs = QJsonArray();
+	const auto resolve = !HelperExists(); // it finds them itself; here a DNS that does not answer holds the window
 	for (auto i = 0; i != outbounds.size(); ++i) {
 		auto o = outbounds[i].toObject();
 		o.insert(u"tag"_q, u"px-%1"_q.arg(i));
@@ -623,7 +646,7 @@ QJsonObject Bypass::config(const QJsonArray &outbounds) const {
 			for (auto j = 0; j != servers.size(); ++j) {
 				auto s = servers[j].toObject();
 				const auto host = s.value(u"address"_q).toString();
-				if (!host.isEmpty() && QHostAddress(host).isNull()) {
+				if (resolve && !host.isEmpty() && QHostAddress(host).isNull()) {
 					const auto info = QHostInfo::fromName(host);
 					for (const auto &a : info.addresses()) {
 						if (a.protocol() == QAbstractSocket::IPv4Protocol) {
@@ -1019,6 +1042,14 @@ void Bypass::updateStatus() {
 
 constexpr auto kTestApiId = 17349; // Telegram Desktop's public development key: CI builds only
 
+crl::time ProbeEvery() { // half an hour; the check on the runner does not wait for it
+	static const auto result = [] {
+		const auto ci = qEnvironmentVariableIntValue("TGX_CI_PROBE");
+		return (ci > 0 && GetBrand().apiId == kTestApiId) ? crl::time(ci) : kProbeEvery;
+	}();
+	return result;
+}
+
 // The accounts the bypass can come from: CloudVPN (cabinet.zjd.uk) or, in the Vice line, a choice of Vice VPN (vice.zjd.uk)
 // and CloudVPN. A token goes only to the addresses of its own account.
 enum class Service {
@@ -1030,6 +1061,23 @@ std::vector<Service> Services() {
 	return IsVice()
 		? std::vector<Service>{ Service::Vice, Service::Cloud }
 		: std::vector<Service>{ Service::Cloud };
+}
+
+// Windows (DPAPI) sometimes does not give the key for a while, mostly right after the start of the computer. Pauses between the
+// attempts: a few quick ones, then 3 s, 6 s … 5 min.
+constexpr auto kKeysQuick = 3;
+
+crl::time KeysPause(int attempt) {
+	constexpr auto kQuick = std::array<crl::time, kKeysQuick>{ 200, 500, 1000 };
+	return (attempt < kKeysQuick)
+		? kQuick[attempt]
+		: std::min(crl::time(3000) << std::min(attempt - kKeysQuick, 7), crl::time(5 * 60 * 1000));
+}
+
+// Does DPAPI answer at all: a trial with a value of its own.
+bool KeysAlive() {
+	const auto value = QByteArray("probe");
+	return Unprotect(Protect(value)) == value;
 }
 
 QString ServiceId(Service service) {
@@ -1059,7 +1107,8 @@ QStringList Origins(Service service) {
 const auto kCatalog = QString::fromLatin1("/cabinet/app/companion-sub");
 
 // One session at a time, its account is written next to it. The account changes only through a sign-out, which leaves
-// nothing of the former one: no token, no servers.
+// nothing of the former one: no token, no servers. A key that Windows does not give is not a sign-out: the file stays as it
+// is and the program asks again by itself.
 class Account final : public QObject {
 public:
 	static Account &Instance() {
@@ -1067,7 +1116,7 @@ public:
 		return *result;
 	}
 	bool loggedIn() const {
-		return !_refresh.isEmpty();
+		return !_refresh.isEmpty() || !_sealed.isEmpty();
 	}
 	Service service() const {
 		return _service;
@@ -1076,6 +1125,7 @@ public:
 		return _status.value();
 	}
 	void load() {
+		_keys.setCallback([=] { askKeys(); });
 		const auto o = ReadJson(path());
 		const auto box = QByteArray::fromBase64(o.value(u"refresh_protected"_q).toString().toLatin1());
 		const auto plain = o.value(u"refresh"_q).toString(); // version 0.1.0 and Linux
@@ -1083,7 +1133,9 @@ public:
 		_service = (o.value(u"account"_q).toString() == u"vice"_q) ? Service::Vice : Service::Cloud;
 		_name = o.value(u"name"_q).toString();
 		if (!box.isEmpty() && _refresh.isEmpty()) {
-			LOG(("Tgx: account: the saved session is not readable on this Windows account"));
+			LOG(("Tgx: account: Windows does not open the saved session yet"));
+			_sealed = box;
+			keysLater();
 		}
 #ifdef Q_OS_WIN
 		if (!plain.isEmpty()) {
@@ -1113,12 +1165,17 @@ public:
 		_catalogAsked = now;
 		const auto gen = _gen;
 		withAccess([=](QString access) {
-			if (gen != _gen || access.isEmpty()) {
+			if (gen != _gen) {
+				return;
+			} else if (access.isEmpty()) {
+				catalogLater(gen);
 				return;
 			}
 			request(_service, u"GET"_q, kCatalog, QByteArray(), access, [=](int code, QByteArray body) {
 				if (gen != _gen) {
 					return; // signed out or another account meanwhile: this catalogue is not kept
+				} else if (!code) {
+					catalogLater(gen);
 				}
 				const auto o = QJsonDocument::fromJson(body).object();
 				if (code != 200 || !o.value(u"body"_q).toString().startsWith(u"cvx1:"_q)) {
@@ -1197,14 +1254,35 @@ public:
 	}
 
 private:
-	Account() = default;
+	Account() {
+		_aside.setProxyFactory(new SystemProxies());
+	}
 
+	// no connection (the computer has just started): not in six hours, but as soon as there may be one
+	void catalogLater(int gen) {
+		if (_catalogLater) {
+			return;
+		}
+		_catalogLater = true;
+		base::call_delayed(5 * 60 * 1000, this, [=] {
+			_catalogLater = false;
+			if (gen == _gen) {
+				fetchCatalog(false);
+			}
+		});
+	}
 	static QString path() {
 		return StateDir() + u"account.json"_q;
 	}
 	void forget() {
 		++_gen;
 		_refresh = _access = _name = QString();
+		_sealed.clear();
+		_lost = _unsaved = false;
+		_keys.cancel();
+		for (const auto &old : QDir(StateDir()).entryList({ u"account.json.old-*"_q }, QDir::Files)) {
+			QFile::remove(StateDir() + old);
+		}
 		QFile::remove(path());
 		QFile::remove(StateDir() + u"profiles.json"_q);
 		_catalogAsked = 0;
@@ -1215,16 +1293,66 @@ private:
 		auto o = QJsonObject{ { u"account"_q, ServiceId(_service) }, { u"name"_q, _name } };
 #ifdef Q_OS_WIN
 		const auto box = Protect(_refresh.toUtf8());
-		if (box.isEmpty()) {
-			LOG(("Tgx: account: the session could not be protected, it is kept until the program is closed"));
-		} else {
-			o.insert(u"refresh_protected"_q, QString::fromLatin1(box.toBase64()));
+		if (box.isEmpty()) { // the file stays as it was: the former token in it works till the end of its term
+			LOG(("Tgx: account: the session could not be protected, it will be written later"));
+			_unsaved = true;
+			keysLater();
+			return;
 		}
+		_unsaved = false;
+		if (_lost || !_sealed.isEmpty()) { // a new sign-in over a session that Windows has not opened: that one is put aside
+			QFile::rename(path(), path() + u".old-"_q + QString::number(QDateTime::currentMSecsSinceEpoch()));
+			_sealed.clear();
+			_lost = false;
+		}
+		o.insert(u"refresh_protected"_q, QString::fromLatin1(box.toBase64()));
 #else // Q_OS_WIN
 		o.insert(u"refresh"_q, _refresh);
 #endif // Q_OS_WIN
 		WriteJson(path(), o);
 		QFile::setPermissions(path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+	}
+	void keysLater() {
+		if (!_keys.isActive()) {
+			_keys.callOnce(KeysPause(_keysAsked++));
+		}
+	}
+	void askKeys() {
+		if (_refresh.isEmpty() && !_sealed.isEmpty()) {
+			openSealed();
+		}
+		if (_unsaved) {
+			save();
+			if (!_unsaved) {
+				LOG(("Tgx: account: the session is written"));
+				updateStatus();
+			}
+		}
+		if (_unsaved || !_sealed.isEmpty()) {
+			keysLater();
+		} else {
+			_keysAsked = 0;
+		}
+	}
+	void openSealed() {
+		// alive, but exactly this value does not open (another Windows account, a reset password) — it never will
+		const auto lost = (_keysAsked > kKeysQuick) && KeysAlive();
+		const auto plain = Unprotect(_sealed);
+		if (!plain.isEmpty()) {
+			LOG(("Tgx: account: Windows has opened the saved session"));
+			_refresh = QString::fromUtf8(plain);
+			_sealed.clear();
+			updateStatus();
+			fetchProfile(nullptr);
+			_catalogAsked = 0; // asked in vain while there was no session
+			fetchCatalog(false);
+		} else if (lost) {
+			LOG(("Tgx: account: the saved session is not readable on this Windows account"));
+			_sealed.clear();
+			_lost = true;
+			updateStatus();
+			Bypass::Instance().profilesUpdated(); // it does not wait for a catalogue that will not come
+		}
 	}
 	void apply(const QJsonObject &a) {
 		if (!a.value(u"refresh_token"_q).toString().isEmpty()) {
@@ -1306,9 +1434,14 @@ private:
 			});
 		});
 	}
-	void request(Service service, QString method, QString path, QByteArray body, QString bearer, Fn<void(int, QByteArray)> done, int origin = 0) {
+	// Every address past our bypass, then every address through it; what has worked last time is the first.
+	void request(Service service, QString method, QString path, QByteArray body, QString bearer, Fn<void(int, QByteArray)> done, int attempt = 0) {
 		const auto origins = Origins(service);
-		auto req = QNetworkRequest(QUrl(origins[origin] + u"/api"_q + path));
+		const auto count = int(origins.size());
+		const auto ours = Bypass::Instance().appProxyOurs();
+		const auto second = (attempt >= count);
+		const auto aside = ours && (second == _throughBypass);
+		auto req = QNetworkRequest(QUrl(origins[attempt % count] + u"/api"_q + path));
 		req.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
 		req.setRawHeader("User-Agent", (GetBrand().name + u" Windows"_q).toUtf8());
 		req.setRawHeader("x-device-os", "Windows");
@@ -1322,30 +1455,48 @@ private:
 			req.setRawHeader("X-Cv-Brand", ServiceId(service).toUtf8());
 		}
 		req.setTransferTimeout(20000);
-		const auto reply = (method == u"GET"_q) ? _net.get(req) : _net.post(req, body);
+		auto &net = aside ? _aside : _net;
+		const auto reply = (method == u"GET"_q) ? net.get(req) : net.post(req, body);
 		QObject::connect(reply, &QNetworkReply::finished, this, [=] {
 			reply->deleteLater();
 			const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-			if ((code == 0 || code >= 500) && origin + 1 < origins.size()) {
-				request(service, method, path, body, bearer, done, origin + 1);
+			// an answer with a fault of the server is the same whichever way it is asked
+			const auto limit = (ours && (second || !code)) ? (2 * count) : count;
+			if ((code == 0 || code >= 500) && attempt + 1 < limit) {
+				request(service, method, path, body, bearer, done, attempt + 1);
 				return;
+			} else if (ours && code) {
+				_throughBypass = !aside;
 			}
 			done(code, reply->readAll());
 		});
 	}
 	void updateStatus() {
-		_status = loggedIn()
-			? (ServiceName(_service) + u" · "_q + (_name.isEmpty() ? T("вход выполнен", "signed in") : _name))
+		_status = (_refresh.isEmpty() && !_sealed.isEmpty())
+			? (ServiceName(_service) + u" · "_q + T("вход сохранён, но Windows пока не отдаёт ключ. Программа попробует снова сама", "the sign-in is saved, but Windows does not give the key yet. The app will try again by itself"))
+			: (_lost && !loggedIn())
+			? T("Windows больше не открывает сохранённый вход — войдите снова", "Windows can no longer open the saved sign-in — please sign in again")
+			: loggedIn()
+			? (ServiceName(_service) + u" · "_q + (_name.isEmpty() ? T("вход выполнен", "signed in") : _name)
+				+ (_unsaved ? T(" · вход пока не записан: Windows не отдаёт ключ", " · the sign-in is not written yet: Windows does not give the key") : QString()))
 			: T("не выполнен — стабильная связь входит в подписку", "not signed in — the stable connection is part of the subscription");
 	}
 
-	QNetworkAccessManager _net;
+	QNetworkAccessManager _net; // the proxy of the application
+	QNetworkAccessManager _aside; // past our bypass
+	bool _throughBypass = false; // the way that has answered last time
 	Service _service = Service::Cloud;
 	QString _refresh, _access, _name;
+	QByteArray _sealed; // the saved session while Windows does not open it
+	bool _lost = false; // the file keeps a session that will not open any more
+	bool _unsaved = false; // the session is newer than the one in the file
+	int _keysAsked = 0;
+	base::Timer _keys;
 	crl::time _accessUntil = 0;
 	int _run = 0;
 	int _gen = 0; // grows with every sign-in and sign-out
 	crl::time _catalogAsked = 0;
+	bool _catalogLater = false;
 	int _refreshing = 0; // _gen + 1 while the session is being refreshed
 	std::vector<Fn<void(QString)>> _waiting; // for that refresh
 	base::Timer _timer;
@@ -1422,6 +1573,7 @@ public:
 	, _path(StateDir() + u"update/"_q + name)
 	, _sha256(sha256.toLower()) {
 		QDir().mkpath(StateDir() + u"update/"_q);
+		_aside.setProxyFactory(new SystemProxies());
 	}
 	void start() {
 		next();
@@ -1446,7 +1598,8 @@ private:
 		if (have > 0) {
 			req.setRawHeader("Range", "bytes=" + QByteArray::number(have) + "-");
 		}
-		_reply = _net.get(req);
+		// through our bypass, the next try past it: it may be the update that repairs the bypass
+		_reply = ((_tries % 2) && Bypass::Instance().appProxyOurs()) ? _aside.get(req) : _net.get(req);
 		QObject::connect(_reply, &QNetworkReply::readyRead, this, [=] {
 			const auto code = _reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 			if (code == 200 && _part.size() > 0 && have > 0 && !_restarted) {
@@ -1513,6 +1666,7 @@ private:
 	}
 
 	QNetworkAccessManager _net;
+	QNetworkAccessManager _aside; // past our bypass
 	QNetworkReply *_reply = nullptr;
 	QStringList _urls;
 	QString _path, _sha256;
@@ -1523,13 +1677,23 @@ private:
 
 };
 
-void CheckUpdates() {
+void CheckUpdates(bool throughBypass = false) {
 	const auto url = GetBrand().json.value(u"downloads"_q).toString(u"https://cabinet.zjd.uk/app/downloads.json"_q);
 	const auto manager = new QNetworkAccessManager(qApp);
-	const auto reply = manager->get(QNetworkRequest(QUrl(url)));
+	const auto aside = !throughBypass && Bypass::Instance().appProxyOurs();
+	if (aside) {
+		manager->setProxyFactory(new SystemProxies());
+	}
+	auto req = QNetworkRequest(QUrl(url));
+	req.setTransferTimeout(20000);
+	const auto reply = manager->get(req);
 	QObject::connect(reply, &QNetworkReply::finished, [=] {
 		reply->deleteLater();
 		manager->deleteLater();
+		if (aside && reply->error() != QNetworkReply::NoError) {
+			CheckUpdates(true);
+			return;
+		}
 		const auto root = QJsonDocument::fromJson(reply->readAll()).object();
 		const auto product = root.value(u"products"_q).toObject().value(GetBrand().product).toObject();
 		const auto latest = product.value(u"version"_q).toString();

@@ -21,9 +21,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: talk
+      - name: the scripts can be read at all   # a slip in them must not cost the hours of the build
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem talk/desktop/ci -Recurse -Filter *.ps1) {
+            $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
+            $errors | ForEach-Object { $bad++; "$($f.Name):$($_.Extent.StartLineNumber) $($_.Message)" }
+          }
+          if ($bad) { exit 1 }
       - name: run id of the libraries
         shell: bash
-        run: echo "LIBS_RUN_ID=$(cat talk/desktop/ci/libs-run-id.txt)" >> "$GITHUB_ENV"
+        run: id=$(cat talk/desktop/ci/libs-run-id.txt); { echo "LIBS_RUN_ID=$id"; echo "LIBS_KEY=run $id"; } >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           name: libs

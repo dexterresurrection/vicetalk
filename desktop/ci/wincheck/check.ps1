@@ -151,8 +151,9 @@ function pending-codes($port) {
   return @($x | ForEach-Object { $_ } | Where-Object { $_ } | ForEach-Object { "$_" })
 }
 # starts the client with the given TGX_CI_SIGNIN until $until is in its log; returns the log
+$cabHost = '127.0.0.1'   # Qt never uses a proxy for this one; check-autopick takes the address of the network adapter
 function run-signin($dir, $mode, $until, $seconds, $keep = $false, $service = 'cloud') {
-  $cfg = "{`"api_id`":17349,`"api_hash`":`"344583e45741c457fe1862106095a5eb`",`"version`":`"$ver`",`"test_origin`":`"http://127.0.0.1:8081`",`"test_origin_vice`":`"http://127.0.0.1:8082`",`"bypass`":{`"mode`":`"auto`"}}"
+  $cfg = "{`"api_id`":17349,`"api_hash`":`"344583e45741c457fe1862106095a5eb`",`"version`":`"$ver`",`"test_origin`":`"http://${cabHost}:8081`",`"test_origin_vice`":`"http://${cabHost}:8082`",`"bypass`":{`"mode`":`"auto`"}}"
   $cfg | Out-File "$dir\talk.json" -Encoding ascii
   if (-not $keep) { Remove-Item "$tgx\account*.json", "$tgx\profiles*.json", "$tgx\bypass.json", "$tgx\catalog.json", "$tgx\pick.json" -ErrorAction SilentlyContinue }
   $log = "$env:APPDATA\Cloud Talk\log.txt"
@@ -375,11 +376,40 @@ function check-me($dir, $name) {
   $own = if ($t -match 'skin: start, own ([a-z0-9-]+)') { $Matches[1] } else { '?' }
   if ($t -match "skin: own again, own $own" -and $own -ne 'vice-noir') { ok "${name} me: the own theme ($own) is back after the messenger, not replaced" } else { bad "${name} me: the own theme after the messenger ($own)" }
   if (-not [MeWin]::IsWindowVisible($h)) { ok "${name} me: «hide» hid the window" } else { bad "${name} me: the window stayed after «hide»" }
+  (("$t" -split "`n") | Select-String 'Tgx:') | Out-File "$R\me-$name.txt" -Encoding utf8
   if ((Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) { ok "${name} me: Talk keeps running in the tray" } else { bad "${name} me: Talk exited on «hide»" }
   if (Test-Path "$env:APPDATA\Cloud Talk\me.json") { note "${name} me: me.json = $(Get-Content "$env:APPDATA\Cloud Talk\me.json" -Raw)" } else { note "${name} me: no me.json yet (written when the unread number changes)" }
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   Remove-Item "$env:APPDATA\Cloud Talk\me-open.json" -ErrorAction SilentlyContinue
   Start-Sleep 2
+}
+
+function wait-log($re, $seconds) {
+  $d = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $d) { Start-Sleep 1; if ("$(Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue)" -match $re) { return $true } }
+  return $false
+}
+# With the bypass on: our VPN is noticed (an older client of ours is known by the name of its adapter, so the adapter of the
+# runner gets this name for a while), and the direct path is asked directly, not through the bypass itself
+function check-around($dir) {
+  Remove-Item "$data\log.txt" -ErrorAction SilentlyContinue
+  Remove-Item "$tgx\catalog.json" -ErrorAction SilentlyContinue   # lost: it must come again by itself
+  $env:TGX_CI_PROBE = '15000'; $null = start-talk "$dir\CloudTalk.exe"; $env:TGX_CI_PROBE = ''
+  if (-not (wait-log 'telegram state 2 \(bypass\)' 90)) { bad 'bypass: no connection before the checks of our VPN and the direct path' }
+  if (wait-log 'catalogue: saved' 20) { ok 'auto-pick: a lost catalogue is downloaded again at the start' } else { bad 'auto-pick: a lost catalogue is not downloaded at the start' }
+  Start-Sleep 32   # two probes, Telegram is blocked
+  if (wait-log 'direct path answers again' 1) { bad 'bypass: the direct path «answers» while Telegram is blocked' } else { ok 'bypass: Telegram is blocked — the bypass stays on' }
+  $was = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric })[0].InterfaceAlias
+  $named = $false
+  try {
+    Rename-NetAdapter -Name $was -NewName 'Vice VPN' -ErrorAction Stop; $named = $true
+    if ((wait-log 'our vpn: on' 25) -and (wait-log 'disable: our VPN is on' 5)) { ok 'our VPN: turned on over the working bypass — the bypass is off' } else { bad 'our VPN: not noticed while the bypass is on' }
+  } catch { bad "our VPN: not checked, the adapter «${was}» was not renamed: $_" } finally { Rename-NetAdapter -Name 'Vice VPN' -NewName $was -ErrorAction SilentlyContinue }
+  if (-not $named) { } elseif (wait-log 'our vpn: off[\s\S]*enable: our VPN is off[\s\S]*auto-pick up on' 40) { ok 'our VPN: turned off — the bypass is back' } else { bad 'our VPN: turned off, the bypass is not back' }
+  Remove-NetFirewallRule -DisplayName 'talk-block-autopick' -ErrorAction SilentlyContinue
+  if (wait-log 'disable: auto: direct path answers again' 60) { ok 'bypass: Telegram is open again — the bypass is off' } else { bad 'bypass: Telegram is open again, the bypass stays' }
+  (("$(Get-Content "$data\log.txt" -Raw -ErrorAction SilentlyContinue)" -split "`n") | Select-String 'Tgx:') | Out-File "$R\around-$(Split-Path $dir -Leaf).txt" -Encoding utf8
+  Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
 }
 
 # The server auto-pick: the catalogue of the account, a server is picked, a dead one is replaced by itself, nothing stays
@@ -392,11 +422,20 @@ function check-autopick($dir, $service) {
     (Get-Content C:\xrsrv\server.json -Raw).Replace('"port":7443', "`"port`":$($x[1])").Replace('access.log', "access-$($x[1]).log") | Out-File "C:\xrsrv\server-$($x[1]).json" -Encoding ascii
     $srv[$x[0]] = Start-Process C:\xrsrv\xray.exe -ArgumentList 'run','-c',"C:\xrsrv\server-$($x[1]).json" -WindowStyle Hidden -PassThru
   }
-  $link = { param($p) "vless://$uuid@127.0.0.1:${p}?type=tcp&encryption=none&security=reality&flow=xtls-rprx-vision&sni=www.microsoft.com&fp=chrome&pbk=$pub&sid=$sid#x" }
-  $items = @(@{ id = 's1'; n = 'CI Berlin'; u = (& $link 7451); cc = 'DE' }, @{ id = 's2'; n = 'CI Oslo'; u = (& $link 7452); cc = 'NO' },
+  # the cabinet at an address the proxy of the application matters for: the requests must not depend on a bypass that is not there
+  $lan = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } |
+    ForEach-Object { Get-NetIPAddress -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue })[0].IPAddress
+  if ($lan) { $script:cabHost = $lan } else { bad 'auto-pick: no address of the network adapter' }
+  # one of the servers is given by its name, as most of the real ones
+  $hosts = "$env:windir\System32\drivers\etc\hosts"
+  if (-not (Select-String -Path $hosts -Pattern 'ci-oslo.test' -Quiet)) { Add-Content $hosts "`r`n127.0.0.1 ci-oslo.test" }
+  $link = { param($p, $at = '127.0.0.1') "vless://$uuid@${at}:${p}?type=tcp&encryption=none&security=reality&flow=xtls-rprx-vision&sni=www.microsoft.com&fp=chrome&pbk=$pub&sid=$sid#x" }
+  $items = @(@{ id = 's1'; n = 'CI Berlin'; u = (& $link 7451); cc = 'DE' }, @{ id = 's2'; n = 'CI Oslo'; u = (& $link 7452 'ci-oslo.test'); cc = 'NO' },
     @{ id = 's3'; n = 'CI Dead'; u = (& $link 7459); cc = 'NL' }, @{ id = 's4'; n = 'CI Moscow'; u = (& $link 7451); cc = 'RU' })
   [IO.File]::WriteAllText('C:\cab\items.json', ($items | ConvertTo-Json -Depth 4))
   cmd /c "`"$mk`" < C:\cab\items.json > C:\cab\catalog.json"
+  # Telegram is blocked for the client: with a direct connection the bypass is not needed and nothing is picked
+  New-NetFirewallRule -DisplayName 'talk-block-autopick' -Direction Outbound -Program "$dir\CloudTalk.exe" -RemoteAddress $tgNets -Action Block | Out-Null
   $t = run-signin $dir 'code' 'auto-pick: ready, auto' 150 $false $service
   if ($t -match 'catalogue: saved' -and (cab-count $service "companion-sub ok brand=$service") -ge 1) { ok 'auto-pick: the catalogue is downloaded after the sign-in' } else { bad 'auto-pick: no catalogue' }
   if ($t -match 'auto-pick: ready, auto (CI Berlin|CI Oslo)') { ok "auto-pick: picked $($Matches[1])" } else { bad 'auto-pick: nothing was picked' }
@@ -414,17 +453,27 @@ function check-autopick($dir, $service) {
   }
   if ($first) { ok "auto-pick: after a restart — $first, Telegram connected" } else { bad 'auto-pick: no connection after a restart' }
   if ($second) { ok "auto-pick: the dead server was replaced by itself: $second" } else { bad 'auto-pick: the dead server was not replaced' }
-  Start-Sleep 10; shot 'autopick'
+  Start-Sleep 10; shot "autopick-$service"
   $t = "$(Get-Content $log -Raw -ErrorAction SilentlyContinue)"
   $st = @([regex]::Matches($t, 'telegram state (-?\d+)') | ForEach-Object { $_.Groups[1].Value })
   if ($st[-1] -eq '2') { ok 'auto-pick: Telegram is connected again' } else { bad "auto-pick: Telegram state $($st[-1]) after the change" }
-  (($t -split "`n") | Select-String 'Tgx:') | Out-File "$R\autopick-tgx.txt" -Encoding utf8
+  (($t -split "`n") | Select-String 'Tgx:') | Out-File "$R\autopick-$service.txt" -Encoding utf8
+  if ($t -match 'profiles from the account: 1 xray') { ok 'auto-pick: after a restart the account is asked although the bypass is not up yet' } else { bad 'auto-pick: after a restart the account did not answer' }
+  # the start with the local proxy of the last run still in the settings: 0.1.9 before the fix hung here for 2 minutes
+  $e = [regex]::Match($t, '\[([\d. :]+)\] Tgx: enable: start'); $u = [regex]::Match($t, '\[([\d. :]+)\] Tgx: auto-pick up on')
+  if ($e.Success -and $u.Success) {
+    $f = 'yyyy.MM.dd HH:mm:ss'; $s = ([datetime]::ParseExact($u.Groups[1].Value, $f, $null) - [datetime]::ParseExact($e.Groups[1].Value, $f, $null)).TotalSeconds
+    if ($s -le 5 -and $t -notmatch 'the port \d+ is taken') { ok "auto-pick: after a restart the helper is up in $s s, the port is the same" } else { bad "auto-pick: after a restart the helper is up in $s s, another port: $($t -match 'the port \d+ is taken')" }
+  } else { bad "auto-pick: no start with the remembered bypass (enable: $($e.Success), up: $($u.Success))" }
   if ($t -match 'vless://|cvx1:|127\.0\.0\.1:745') { bad 'auto-pick: a link or an address in the log' } else { ok 'auto-pick: no links and no addresses in the log' }
   Stop-Process -Name CloudTalk -Force -ErrorAction SilentlyContinue; Start-Sleep 2
+  check-around $dir
   $null = run-signin $dir 'logout' 'account: signed out' 40 $true
+  Remove-NetFirewallRule -DisplayName 'talk-block-autopick' -ErrorAction SilentlyContinue
   $left = @('account.json','profiles.json','catalog.json','pick.json' | Where-Object { Test-Path "$tgx\$_" })
   if ($left.Count -eq 0) { ok 'auto-pick: nothing stays after the sign-out' } else { bad "auto-pick: left after the sign-out: $left" }
   $srv.Values | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+  $script:cabHost = '127.0.0.1'
   Remove-Item C:\cab\catalog.json -ErrorAction SilentlyContinue
 }
 
@@ -627,10 +676,12 @@ if ((Test-Path 'vice-url.txt') -and (fetch 'vice-url.txt' 'vice-sha.txt' "$env:T
   $t = run-signin $vdir 'list' 'profiles from the account|profiles:' 40 $true
   $f = Get-Content "$tgx\account.json" -Raw -ErrorAction SilentlyContinue
   if ($t -match 'profiles from the account: 1 xray' -and $f -match 'refresh_protected' -and $f -notmatch '"refresh":|r-[0-9a-f]{16}') { ok 'a session saved by 0.1.0 works and becomes protected' } else { bad 'a session saved by 0.1.0' }
-  # a file from another Windows account is not readable: just signed out
+  # a file from another Windows account is not readable: the program asks Windows a few times (about 5 s), then it is just signed
+  # out; the file stays as it is, a key that is late is not a reason to lose the session
   '{"account":"cloud","name":"X","refresh_protected":"AAECAwQFBgcICQ=="}' | Out-File "$tgx\account.json" -Encoding ascii
-  $t = run-signin $vdir 'list' 'can confirm' 40 $true
-  if ($t -match 'not readable on this Windows account' -and $t -notmatch 'profiles from the account') { ok 'an unreadable session is just a sign-out' } else { bad 'an unreadable session' }
+  $t = run-signin $vdir 'list' 'not readable on this Windows account' 60 $true
+  if ($t -match 'Windows does not open the saved session yet[\s\S]*not readable on this Windows account' -and $t -notmatch 'profiles from the account') { ok 'an unreadable session is just a sign-out' } else { bad 'an unreadable session' }
+  if ("$(Get-Content "$tgx\account.json" -Raw -ErrorAction SilentlyContinue)" -match 'AAECAwQFBgcICQ==') { ok 'an unreadable session: the file is not touched' } else { bad 'an unreadable session: the file is changed' }
   check-ways $vdir 'Vice Talk' 'vice'
   check-signin $vdir 'vice' 'vice'
   check-signin $vdir 'vice' 'cloud'

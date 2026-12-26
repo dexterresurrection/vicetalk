@@ -14,6 +14,7 @@
 #include <QtCore/QJsonObject>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QNetworkInterface>
+#include <QtNetwork/QNetworkProxy>
 #include <QtNetwork/QUdpSocket>
 
 #include <optional>
@@ -39,6 +40,8 @@ struct Route {
 // Куда ушёл бы трафик в интернет: «подключённый» UDP-сокет ничего не отправляет, но система выбирает ему адрес.
 [[nodiscard]] std::optional<Route> BestRoute() {
 	auto socket = QUdpSocket();
+	// без прокси программы: при включённом обходе это наш локальный порт, адрес через него не узнать и наш VPN не увидеть
+	socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
 	socket.connectToHost(QHostAddress(u"1.1.1.1"_q), 53);
 	if (!socket.waitForConnected(1000)) {
 		return std::nullopt;

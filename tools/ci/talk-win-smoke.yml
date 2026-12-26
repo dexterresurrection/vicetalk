@@ -25,10 +25,19 @@ jobs:
           minimum-size: 16GB
           maximum-size: 16GB
           disk-root: "D:"
+      - uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          toolset: "14.44"
       - name: check
         shell: pwsh
         run: |
           $script:bad = 0
+          # every script of the Windows checks can be read
+          foreach ($f in Get-ChildItem talk/desktop/ci -Recurse -Filter *.ps1) {
+            $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
+            $errors | ForEach-Object { $script:bad++; Write-Host "FAIL $($f.Name):$($_.Extent.StartLineNumber) $($_.Message)" }
+          }
           function yes($ok, $t) { if ($ok) { Write-Host "OK   $t" } else { Write-Host "FAIL $t"; $script:bad++ } }
           $o = Get-CimInstance Win32_OperatingSystem; $limit = [math]::Round($o.TotalVirtualMemorySize / 1MB, 1)
           Get-CimInstance Win32_PageFileUsage | ForEach-Object { Write-Host "page file $($_.Name) $($_.AllocatedBaseSize) MB" }
@@ -52,4 +61,40 @@ jobs:
           # an ordinary error: one attempt, not a success
           tree 'broken' @('-DBROKEN=ON'); & $ci -Tree "$PWD\broken" -Log "$PWD\broken.log" -Mem "$PWD\broken.csv"; $rc = $LASTEXITCODE
           yes ($rc -ne 0 -and @(Select-String -Path broken.log -Pattern '^== build, attempt').Count -eq 1) "an ordinary error: one attempt, code $rc"
+          # without the debug information in the object files: the same machine code
+          (Get-Content "$src\smoke\CMakeLists.txt" -Raw).Replace('FORMAT Embedded', 'FORMAT ""') | Out-File "$env:RUNNER_TEMP\nodebug.txt" -Encoding utf8
+          Copy-Item "$src\smoke" "$PWD\smoke-nd" -Recurse; Copy-Item "$env:RUNNER_TEMP\nodebug.txt" "$PWD\smoke-nd\CMakeLists.txt" -Force
+          cmake -S "$PWD\smoke-nd" -B "$PWD\nd" -A x64 -T v143 | Select-Object -Last 1 | Write-Host
+          & $ci -Tree "$PWD\nd" -Log "$PWD\nd.log" -Mem "$PWD\nd.csv"; $r3 = (& .\nd\Release\smoke.exe)
+          function code($exe) { $d = dumpbin /nologo /rawdata:bytes /section:.text $exe | Where-Object { $_ -match '^\s+[0-9A-F]{16}:' }; return ($d -join "`n") }
+          $c1 = code new\Release\smoke.exe; $c2 = code nd\Release\smoke.exe
+          yes ($c1.Length -gt 1000 -and $c1 -eq $c2 -and $r3 -eq $r0) "no debug information: the same code ($($c1.Length) characters of the dump) and the same work"
+          Write-Host "FAILS=$script:bad"; exit $script:bad
+      # tree.ps1: a build, everything away, a fresh copy of the sources with one header changed — only its file is compiled
+      - name: compiled files between two builds
+        if: always()
+        shell: pwsh
+        run: |
+          $script:bad = 0
+          function yes($ok, $t) { if ($ok) { Write-Host "OK   $t" } else { Write-Host "FAIL $t"; $script:bad++ } }
+          $ci = "$PWD\talk\desktop\ci"; $w = "$PWD\tw"; $src = "$w\src"; $saved = "$PWD\saved"
+          function fresh { Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $w | Out-Null; Copy-Item "$ci\smoke\tree" $src -Recurse; Get-ChildItem $src -Recurse -File | ForEach-Object { $_.LastWriteTime = Get-Date } }
+          function round($name, $key) {
+            $a = & "$ci\tree.ps1" -Do prepare -Src $src -Saved $saved -Key $key 6>&1 | Out-String; Write-Host $a
+            cmake -S $src -B "$src\out" -A x64 -T v143 | Select-Object -Last 1 | Write-Host
+            & "$ci\build_exe.ps1" -Tree "$src\out" -Log "$PWD\$name.log" -Mem "$PWD\$name.csv" | Out-Null
+            $files = @(Get-Content "$PWD\$name.log" | Where-Object { $_ -match '^\s*(\w+)\.(cpp|cxx)\s*$' } | ForEach-Object { $_.Trim() } | Sort-Object -Unique)
+            return @{ said = $a; files = $files; out = (& "$src\out\Release\treetest.exe") }
+          }
+          fresh; $r = round 'full' 'k1'
+          yes ($r.said -match 'TREE full build' -and $r.out -eq '121' -and $r.files.Count -ge 3) "the first build is a full one: $($r.files -join ', ') → $($r.out)"
+          Start-Sleep 2; & "$ci\tree.ps1" -Do save -Src $src -Saved $saved -Key 'k1'
+          fresh; $r = round 'same' 'k1'
+          yes ($r.said -match 'continued: 0 source' -and $r.files.Count -eq 0 -and $r.out -eq '121') "nothing changed: nothing is compiled ($($r.files -join ', ')) → $($r.out)"
+          fresh; "#pragma once`n#define TWO 30" | Out-File "$src\two.h" -Encoding ascii; $r = round 'header' 'k1'
+          yes ($r.said -match 'continued: 1 source' -and ($r.files -join ',') -eq 'two.cpp' -and $r.out -eq '131') "a changed header: only its file is compiled ($($r.files -join ', ')) → $($r.out)"
+          fresh; '#define GEN 200' | Out-File "$src\gen.txt" -Encoding ascii; $r = round 'generated' 'k1'
+          yes (($r.files -join ',') -eq 'three.cpp' -and $r.out -eq '221') "a changed source of a generated header: ($($r.files -join ', ')) → $($r.out)"
+          fresh; $r = round 'other' 'k2'
+          yes ($r.said -match 'TREE full build' -and $r.files.Count -ge 3 -and $r.out -eq '121') "another compiler: a full build → $($r.out)"
           Write-Host "FAILS=$script:bad"; exit $script:bad

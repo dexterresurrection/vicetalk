@@ -4,7 +4,9 @@
 #     connects through the xray core; the test server's access log shows the Telegram data centers.
 #  B. Vice APK over it (same key): launcher entry is the Vice alias with the Vice name; starts and connects.
 # Result: results/api-<N>/summary.txt, screenshots, logcat. Any FAIL → exit code 1.
-set -uo pipefail
+# no pipefail here: «adb … | grep -q / -m1» closes the pipe at the first match, and a found line would then count as not found
+# (a false «host skin not applied» 24.12.2026; a crash or a code in the log could be missed the same way)
+set -u
 ADB=$(command -v adb)
 adb() { timeout 300 "$ADB" "$@"; }
 R=results/api-${API:-x}

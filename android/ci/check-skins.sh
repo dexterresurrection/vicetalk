@@ -14,7 +14,9 @@
 #  6. Talk inside our messenger (MeLaunchActivity, cv_skin of the host): the host's skin, no «Тема» row; own icon — own skin;
 #  7. «Разбудить VPN»: no VPN app of ours here — no call, nothing falls.
 # Results: results/api-<N>/summary.txt, shots/, logcat. Any FAIL → exit code 1.
-set -uo pipefail
+# no pipefail here: «adb … | grep -q / -m1» closes the pipe at the first match, and a found line would then count as not found
+# (a false «host skin not applied» 24.12.2026; a crash or a code in the log could be missed the same way)
+set -u
 ADB=$(command -v adb)
 adb() { timeout 300 "$ADB" "$@"; }
 R=results/api-${API:-x}
